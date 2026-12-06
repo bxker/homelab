@@ -2,7 +2,7 @@
 # alerts (sent on to Signal) or add silences. Only Prometheus (alerts, and
 # scrapes of 9093 and the config-reloader's 8080) and Grafana (datasource) get
 # in. Selects the Alertmanager pods only; other monitoring pods stay open.
-# kube-router accepts traffic from the pod's own node before evaluating
+# Cilium accepts traffic from the pod's own node before evaluating
 # policies, so kubelet probes, hostNetwork pods and kubectl port-forward still work.
 # Pod labels below are the ones prometheus-operator sets on every pod of the
 # Prometheus / Alertmanager CR, and the Grafana chart's selector labels.

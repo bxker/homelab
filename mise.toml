@@ -1,13 +1,11 @@
 # Secrets and host-specific values live in .env (gitignored).
-# Create .env with: PROXMOX_URL, PROXMOX_API_TOKEN, PROXMOX_NODE
+# Create .env from .env.example (on the GitOps runner it is /etc/homelab/env).
 [env]
 _.file = ".env"
-CP_IP = "192.168.1.100"
-W1_IP = "192.168.1.101"
-W2_IP = "192.168.1.102"
 CLUSTER_NAME = "homelab"
-# Written by `mise run k3s-install` (ansible/playbooks/k3s.yml); ~/.kube/config is left alone
+# Written by `mise run kubeconfig`; ~/.kube/config is left alone
 KUBECONFIG = "{{env.HOME}}/.kube/homelab.yaml"
+TALOSCONFIG = "{{env.HOME}}/.talos/homelab.yaml"
 
 # ── Tool Versions ──
 # `mise install` gets everything you need
@@ -17,16 +15,17 @@ KUBECONFIG = "{{env.HOME}}/.kube/homelab.yaml"
 # match CI (.github/workflows/validate.yml); take 4.x as its own change.
 opentofu = "1.13.1"
 kubectl  = "1.37.1"
+talosctl = "1.14.7"
 helm     = "3.22.0"
 ansible  = "14.5.0"
 pipx     = "1.17.14"
 
 # ══════════════════════════════════════
-# Phase 1: Infrastructure
+# Phase 1: Infrastructure (Proxmox VMs + Talos cluster, one OpenTofu apply)
 # ══════════════════════════════════════
 
 [tasks.infra]
-description = "Provision VMs on Proxmox (asks first if the plan destroys or replaces anything)"
+description = "Provision VMs, the Talos cluster and Cilium (asks first if the plan destroys or replaces anything)"
 interactive = true
 run = '''
 cd terraform
@@ -38,7 +37,7 @@ plan_json=$(tofu show -json tfplan)
 if printf '%s' "$plan_json" | grep -Eq '"actions":\[[^]]*"delete"'; then
   echo ""
   echo "WARNING: this plan DESTROYS or REPLACES resources (see above)."
-  echo "Replacing a k3s VM deletes its disk, including Longhorn data on it."
+  echo "Replacing a Talos VM deletes its disk, including Longhorn data on it."
   printf "Type 'yes' to apply anyway: "
   read -r answer
   if [ "$answer" != "yes" ]; then
@@ -51,66 +50,34 @@ tofu apply -input=false tfplan
 
 [tasks.infra-plan]
 description = "Preview infrastructure changes"
-run = "cd terraform && tofu init && tofu plan"
+run = "cd terraform && tofu init -input=false && tofu plan"
 
 [tasks.infra-destroy]
 description = "DESTROY all VMs and their data (tofu asks for confirmation)"
 interactive = true
-# After a successful destroy, forget the VMs' SSH host keys: recreated VMs get new
-# ones, and ansible/ansible.cfg refuses a changed key.
+run = "cd terraform && tofu init -input=false && tofu destroy"
+
+[tasks.kubeconfig]
+description = "Write kubeconfig and talosconfig from the OpenTofu state"
 run = '''
-cd terraform
-tofu init -input=false
-tofu destroy
-cd ..
-if [ -f ansible/known_hosts ]; then
-  for ip in "$CP_IP" "$W1_IP" "$W2_IP"; do
-    ssh-keygen -R "$ip" -f ansible/known_hosts >/dev/null 2>&1 || true
-  done
-fi
+mkdir -p "$(dirname "$KUBECONFIG")" "$(dirname "$TALOSCONFIG")"
+(cd terraform && tofu output -raw kubeconfig) > "$KUBECONFIG"
+(cd terraform && tofu output -raw talosconfig) > "$TALOSCONFIG"
+chmod 600 "$KUBECONFIG" "$TALOSCONFIG"
+echo "Wrote $KUBECONFIG and $TALOSCONFIG"
 '''
-
-# ══════════════════════════════════════
-# Phase 2: k3s Cluster
-# ══════════════════════════════════════
-
-[tasks.k3s-install]
-description = "Install k3s on all nodes and write kubeconfig"
-run = """
-echo "Waiting for VMs to boot..."
-for ip in "$CP_IP" "$W1_IP" "$W2_IP"; do
-  for i in $(seq 1 60); do
-    if ssh -o UserKnownHostsFile=ansible/known_hosts -o StrictHostKeyChecking=accept-new -o ConnectTimeout=3 ubuntu@$ip true 2>/dev/null; then
-      echo "  $ip is up"
-      break
-    fi
-    echo "  Waiting for $ip... ($i/60)"
-    sleep 5
-  done
-done
-
-cd ansible
-ansible-playbook -i inventory.yml playbooks/k3s.yml
-echo ""
-echo "k3s cluster ready. Try: kubectl get nodes"
-"""
-
-[tasks.k3s-upgrade]
-description = "Roll nodes one at a time: drain, upgrade k3s to k3s_version, reboot if required, uncordon"
-interactive = true
-run = "cd ansible && ansible-playbook -i inventory.yml playbooks/k3s-upgrade.yml"
 
 # Ordered `run` steps rather than `depends`: mise runs depends in parallel.
 [tasks.cluster]
-description = "Provision VMs and install k3s (non-destructive; safe to re-run)"
-run = [{ task = "infra" }, { task = "k3s-install" }]
+description = "Provision VMs and the Talos cluster (non-destructive; safe to re-run)"
+run = [{ task = "infra" }, { task = "kubeconfig" }]
 
 [tasks.rebuild]
-description = "DESTROY all VMs and their data, then provision VMs and install k3s from scratch"
+description = "DESTROY all VMs and their data, then provision everything from scratch"
 interactive = true
 run = [
   '''
-  echo "This destroys every VM in Terraform state, with all Longhorn data on them"
+  echo "This destroys every VM in OpenTofu state, with all Longhorn data on them"
   echo "(Seafile, MariaDB, OpenBao secrets, Grafana). There are no off-host backups."
   printf "Type the cluster name (%s) to continue: " "$CLUSTER_NAME"
   read -r answer
@@ -122,6 +89,14 @@ run = [
   { task = "infra-destroy" },
   { task = "cluster" },
 ]
+
+# ══════════════════════════════════════
+# GitOps runner: what the homelab-reconcile timer runs (bootstrap/)
+# ══════════════════════════════════════
+
+[tasks.reconcile]
+description = "Non-interactive: apply Git to Proxmox/Talos, bootstrap ArgoCD once (refuses destroys)"
+run = "bootstrap/reconcile.sh"
 
 # ══════════════════════════════════════
 # Phase 3: GitOps
@@ -275,7 +250,7 @@ bao secrets list | grep -q '^secret/' || bao secrets enable -path=secret kv-v2
 
 bao auth list | grep -q '^kubernetes/' || bao auth enable kubernetes
 
-# Provide CA cert and reviewer JWT explicitly for k3s compatibility
+# Provide CA cert and reviewer JWT explicitly for clusters whose service-account tokens are not long-lived
 K8S_CA=$(kubectl config view --raw -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d)
 REVIEWER_JWT=$(kubectl create token openbao -n openbao --duration=8760h 2>/dev/null || \
   kubectl get secret -n openbao -o jsonpath='{.items[?(@.type=="kubernetes.io/service-account-token")].data.token}' | base64 -d)

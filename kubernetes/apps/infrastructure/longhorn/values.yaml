@@ -2,6 +2,8 @@ longhorn:
   preUpgradeChecker:
     jobEnabled: false
   defaultSettings:
+    # Talos mounts the workers' second disk here (terraform/talos.tf UserVolumeConfig)
+    defaultDataPath: /var/mnt/longhorn
     defaultReplicaCount: 2
     storageMinimalAvailablePercentage: 15
     replicaAutoBalance: best-effort

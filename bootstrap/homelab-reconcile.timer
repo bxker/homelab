@@ -1,0 +1,10 @@
+[Unit]
+Description=Reconcile the homelab from Git every 10 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=10min
+RandomizedDelaySec=30
+
+[Install]
+WantedBy=timers.target

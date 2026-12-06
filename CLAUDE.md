@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Stack
 
-Proxmox VE (bare metal) → 3 Ubuntu 24.04 VMs via Terraform (cloud-init) → k3s via Ansible → ArgoCD GitOps.
+Proxmox VE (bare metal) → Talos Linux VMs + Debian agent VMs via OpenTofu (bpg/proxmox + siderolabs/talos, Cilium via helm) → ArgoCD GitOps. A Debian LXC (`bootstrap/`, CT 110) runs `mise run reconcile` every 10 min to apply Git to Proxmox/Talos; see `docs/TALOS-GITOPS.md`. Sections below that mention k3s, Ubuntu or Ansible playbooks are historical.
 
 IPs configured in `mise.toml` env vars and `terraform.tfvars` (both gitignored or loaded from `.env`).
 

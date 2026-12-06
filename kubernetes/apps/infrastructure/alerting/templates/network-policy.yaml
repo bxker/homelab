@@ -1,5 +1,5 @@
 # The only access control on either API (Owner decision: no adapter token).
-# kube-router (k3s's NetworkPolicy controller) accepts traffic from the pod's
+# Cilium accepts traffic from the pod's
 # own node (src-type LOCAL) before evaluating policies: kubelet probes need no
 # rule, but hostNetwork pods and processes on that node also get through.
 # These policies stop other pods, not the nodes. kubectl port-forward enters
@@ -77,7 +77,7 @@ spec:
               kubernetes.io/metadata.name: kube-system
           podSelector:
             matchLabels:
-              k8s-app: kube-dns   # k3s CoreDNS
+              k8s-app: kube-dns   # CoreDNS
       ports:
         - protocol: UDP
           port: 53

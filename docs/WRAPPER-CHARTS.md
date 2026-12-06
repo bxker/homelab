@@ -88,7 +88,7 @@ metadata:
   namespace: argocd
 spec:
   source:
-    repoURL: https://github.com/bxker/homelab.git
+    repoURL: https://github.com/dinosath/homelab.git
     targetRevision: main
     path: kubernetes/apps/infrastructure/metallb   # points to the wrapper chart dir
   destination:

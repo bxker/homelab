@@ -7,7 +7,7 @@ spec:
     pod:
       tailscaleContainer:
         env:
-          # k3s uses nftables; the operator's "auto" detection can misfire and
+          # The operator's "auto" firewall detection can misfire and
           # skip installing the SNAT/MSS rules, which black-holes subnet-router
           # return traffic. Force nftables so masquerade + MSS clamp apply.
           - name: TS_DEBUG_FIREWALL_MODE

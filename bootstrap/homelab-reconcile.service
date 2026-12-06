@@ -1,0 +1,14 @@
+[Unit]
+Description=Reconcile Proxmox and Talos from the homelab Git repo
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/homelab
+EnvironmentFile=/etc/homelab/env
+Environment=HOME=/root
+Environment=MISE_DISABLE_TOOLS=ansible,pipx
+Environment=PATH=/root/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/root/.local/bin/mise run reconcile
+TimeoutStartSec=45min

@@ -9,7 +9,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/bxker/homelab.git
+    repoURL: https://github.com/dinosath/homelab.git
     targetRevision: main
     path: kubernetes/apps
     directory:

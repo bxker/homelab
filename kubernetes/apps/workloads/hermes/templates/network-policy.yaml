@@ -2,7 +2,7 @@
 # (ChatGPT, Signal's servers, the web) and DNS, and nothing on the LAN or in the
 # cluster: no OpenBao, Proxmox, Kubernetes API or other apps. Nothing may
 # connect in (signal-cli listens on the pod's localhost).
-# kube-router (k3s's NetworkPolicy controller) still lets the pod's own node
+# Cilium still lets the pod's own node
 # through, and kubectl exec/port-forward are not filtered.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -30,7 +30,7 @@ spec:
               kubernetes.io/metadata.name: kube-system
           podSelector:
             matchLabels:
-              k8s-app: kube-dns   # k3s CoreDNS
+              k8s-app: kube-dns   # CoreDNS
       ports:
         - protocol: UDP
           port: 53

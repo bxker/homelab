@@ -1,4 +1,4 @@
-# 🏠 Homelab — Proxmox + k3s + GitOps (MVP)
+# 🏠 Homelab — Proxmox + Talos + GitOps
 
 Infrastructure-as-code managed homelab. Single mini PC today, multi-node tomorrow.
 
@@ -9,7 +9,7 @@ Infrastructure-as-code managed homelab. Single mini PC today, multi-node tomorro
 │                    PROXMOX VE (bare metal)                   │
 │                                                             │
 │  ┌──────────┐  ┌──────────┐  ┌──────────┐                  │
-│  │ k3s-cp-1 │  │ k3s-w1   │  │ k3s-w2   │                  │
+│  │ talos-cp │  │ talos-w1 │  │ talos-w2 │                  │
 │  │  2C/4G   │  │  2C/8G   │  │  2C/8G   │                  │
 │  └────┬─────┘  └────┬─────┘  └────┬─────┘                  │
 │       └─────────────┼─────────────┘                         │
@@ -44,10 +44,14 @@ Infrastructure-as-code managed homelab. Single mini PC today, multi-node tomorro
 
 | VM             | CPU | RAM   | Disk   | Purpose               |
 |----------------|-----|-------|--------|-----------------------|
-| k3s-cp-1       | 2   | 4 GB  | 20 GB  | K8s control plane     |
-| k3s-worker-1   | 2   | 8 GB  | 60 GB  | K8s worker + Longhorn |
-| k3s-worker-2   | 2   | 8 GB  | 60 GB  | K8s worker + Longhorn |
-| **Totals**     | **6** | **20 GB** | **140 GB** | 12 GB RAM free for PVE |
+| talos-cp-1     | 2   | 4 GB  | 20 GB  | K8s control plane     |
+| talos-worker-1 | 4   | 8 GB  | 60 GB  | K8s worker + Longhorn |
+| talos-worker-2 | 4   | 8 GB  | 60 GB  | K8s worker + Longhorn |
+| agent-1, agent-2 | 4 each | 8 GB each | 60 GB each | Debian 13 agent VMs |
+| gitops-runner (LXC) | 2 | 2 GB | 16 GB | Reconciles Proxmox from Git |
+
+**Start with [docs/TALOS-GITOPS.md](docs/TALOS-GITOPS.md)**: the runner, the reconcile loop and
+the bootstrap steps. Parts of the older docs below still describe the k3s/Ubuntu layout.
 
 ## Repository Structure
 

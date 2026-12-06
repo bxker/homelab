@@ -14,7 +14,7 @@ metadata:
 spec:
   description: Cluster services (networking, storage, secrets, monitoring, ArgoCD itself)
   sourceRepos:
-    - https://github.com/bxker/homelab.git
+    - https://github.com/dinosath/homelab.git
   destinations:
     - { server: https://kubernetes.default.svc, namespace: adguard }
     - { server: https://kubernetes.default.svc, namespace: alerting }
@@ -41,7 +41,7 @@ metadata:
 spec:
   description: User-facing apps; namespaced resources only
   sourceRepos:
-    - https://github.com/bxker/homelab.git
+    - https://github.com/dinosath/homelab.git
   destinations:
     - { server: https://kubernetes.default.svc, namespace: seafile }
     - { server: https://kubernetes.default.svc, namespace: hermes }
