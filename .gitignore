@@ -29,3 +29,4 @@ ansible/known_hosts.old
 # Python bytecode (adapter tests)
 __pycache__/
 terraform/.generated/
+terraform/plan.log
