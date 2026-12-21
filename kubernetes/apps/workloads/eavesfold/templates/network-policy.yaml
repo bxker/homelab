@@ -38,3 +38,11 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+    # TEMPORARY (debugging): any source on 8080. The pod is Ready but requests over
+    # both the tailnet and 192.168.1.202 hang, which looks like this policy dropping
+    # them (cross-node kube-proxy rewrites the source to the node's flannel address,
+    # 10.42.x.0, which neither rule above matches). The request log in server.js
+    # shows the real source address; replace this rule with a matching one.
+    - ports:
+        - protocol: TCP
+          port: 8080

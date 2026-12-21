@@ -71,6 +71,8 @@ function serveStatic(res, rel) {
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   const p = u.pathname;
+  // Log every request except probes, with the source address (shows which path traffic arrives by).
+  if (p !== '/healthz') console.log(new Date().toISOString(), req.socket.remoteAddress, req.method, req.headers.host, req.url);
   try {
     if (p === '/healthz') return send(res, 200, 'ok', 'text/plain');
     if (p === '/api/db/all' && req.method === 'GET') return send(res, 200, { docs: Object.fromEntries(Object.entries(docs).map(([k, v]) => [k, v.data])) });
