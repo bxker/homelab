@@ -252,6 +252,7 @@ function sheetFolder(id) {
  U.sheet = { kind: 'folder', id: id || null };
  openSheet(`${shead(f ? 'Edit folder' : 'New folder')}<form data-form="folder" data-id="${esc(id || '')}" autocomplete="off"><label class="field"><span>Name</span><input type="text" name="name" value="${esc(f ? f.name : '')}" maxlength="40" required placeholder="Recipes, House, Ideas…"></label>
 <div class="btns"><button type="submit" class="btn primary">${f ? 'Save' : 'Add folder'}</button>${f ? `<button type="button" class="btn danger" data-act="folder-del" data-id="${esc(f.id)}">Delete folder</button>` : ''}</div>${f ? '<p class="note">Deleting a folder keeps its notes: they move to Notes.</p>' : ''}</form>`);
+}
 /* Import a file: the app's own backup ({home, items}), the server's export ({docs}),
    or an import file made elsewhere ({eavesfold: 'import', home: {folders}, items}).
    Only adds: an id that's already here is skipped, so the same file can be imported twice. */
