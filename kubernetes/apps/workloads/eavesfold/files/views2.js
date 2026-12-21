@@ -321,5 +321,5 @@ function render(force) {
  else window.scrollTo(0, sy);
  lastView = U.view + U.detail;
  const dt = U.detail && R.get(U.detail);
- document.title = (dt ? dt.title : U.view[0].toUpperCase() + U.view.slice(1)) + ' · Eavesfold Home';
+ document.title = (dt ? dt.title : U.view[0].toUpperCase() + U.view.slice(1)) + ' · Pino';
 }
