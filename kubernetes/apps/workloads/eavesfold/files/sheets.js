@@ -247,3 +247,9 @@ async function saveFile(name, text, type) {
  try { const d = window.claude && claude.use ? await claude.use('downloads') : null; if (!d) throw 0; await d.save({ filename: name, data: new Blob([text], { type }) }); toast('Saved ' + name); }
  catch (e) { try { await navigator.clipboard.writeText(text); toast('Downloads aren’t available here, so it was copied instead.'); } catch (e2) { toast('Couldn’t save or copy the file in this view.'); } }
 }
+function sheetFolder(id) {
+ const f = id ? (HOME.folders || []).find(x => x.id === id) : null;
+ U.sheet = { kind: 'folder', id: id || null };
+ openSheet(`${shead(f ? 'Edit folder' : 'New folder')}<form data-form="folder" data-id="${esc(id || '')}" autocomplete="off"><label class="field"><span>Name</span><input type="text" name="name" value="${esc(f ? f.name : '')}" maxlength="40" required placeholder="Recipes, House, Ideas…"></label>
+<div class="btns"><button type="submit" class="btn primary">${f ? 'Save' : 'Add folder'}</button>${f ? `<button type="button" class="btn danger" data-act="folder-del" data-id="${esc(f.id)}">Delete folder</button>` : ''}</div>${f ? '<p class="note">Deleting a folder keeps its notes: they move to Notes.</p>' : ''}</form>`);
+}

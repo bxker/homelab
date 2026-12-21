@@ -174,20 +174,51 @@ function viewPages() {
  if (U.detail) {
   const p = R.get(U.detail);
   if (!p) return `<button type="button" class="back" data-act="nav" data-v="pages">‹ Pages</button><p class="empty">This page was deleted. You can restore it from Activity.</p>`;
-  return `<button type="button" class="back" data-act="nav" data-v="pages">‹ Pages</button>
+  return `<button type="button" class="back" data-act="nav" data-v="pages">‹ ${esc(folderOf(p) ? (folders().find(f => f.id === folderOf(p)) || {}).name : 'Pages')}</button>
 <div class="doc"><form data-form="page-title" data-id="${p.id}" autocomplete="off"><label class="vh" for="ptitle">Title</label><input type="text" id="ptitle" name="title" class="ptitle" value="${esc(p.title)}" placeholder="Untitled" maxlength="120"></form>
 <p class="note" style="margin-top:0">${p.by ? 'Last edited by ' + esc(pName(p.by)) + ' · ' : ''}${p.updatedAt ? esc(dayLabel(ymd(new Date(p.updatedAt)))) : ''} <span class="saved" id="saved-${p.id}"></span></p>
+${tagsOf(p).length ? `<div class="ptags" style="margin:0 0 10px">${tagsOf(p).map(t => `<button type="button" class="tagc" data-act="ptag-open" data-id="${esc(t)}">#${esc(t)}</button>`).join('')}</div>` : ''}
 ${rte('page-' + p.id, p.body, { big: true, label: p.title || 'Page' })}
 ${linksBlock(p)}
 <h2>Page settings</h2><div class="who" role="group" aria-label="Icon">${PAGE_ICONS.map((k, i) => `<button type="button" class="p${i % 5}" data-act="page-icon" data-id="${p.id}" data-q="${k}" aria-pressed="${(p.icon || 'page') === k}" aria-label="${k} icon" style="min-height:44px;padding:0 10px">${icon(k, 20)}</button>`).join('')}</div>
+<label class="field"><span>Folder</span><select data-input="pfolder-move" data-id="${p.id}"><option value="">Notes (no folder)</option>${folders().map(f => `<option value="${esc(f.id)}"${folderOf(p) === f.id ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label><p class="note">Add tags by typing #word anywhere in the note.</p>
 <div class="btns"><button type="button" class="btn" data-act="page-pin" data-id="${p.id}">${p.pinned ? 'Unpin' : 'Pin to top'}</button><button type="button" class="btn danger" data-act="del-detail" data-id="${p.id}">Delete page</button></div></div>`;
  }
- const ps = pages(), q = (U.pq || '').toLowerCase();
- const shown = q ? ps.filter(p => (p.title + ' ' + (p.body || '')).toLowerCase().includes(q)) : ps;
- return `<div class="headrow"><h1 id="screen-title" tabindex="-1">Pages</h1><button type="button" class="btn sm primary" data-act="new-page">${icon('plus', 16)} New page</button></div><p class="lede">Notes, checklists and plans you both can edit.</p>
-${ps.length > 4 ? `<div class="inline"><label class="vh" for="psearch">Search pages</label><input type="text" id="psearch" data-input="pq" placeholder="Search pages…" value="${esc(U.pq || '')}"></div>` : ''}
-${shown.length ? `<div class="pages">${shown.map(p => `<button type="button" class="pcard p${PAGE_ICONS.indexOf(p.icon || 'page') % 5}" data-act="open-rec" data-id="${p.id}"><span class="pi">${icon(p.icon || 'page')}</span><span class="tn" dir="auto">${p.pinned ? '★ ' : ''}${esc(p.title || 'Untitled')}</span><span class="nb" dir="auto">${esc(String(p.body || '').replace(/^[#>\-* \[\]xX]+/gm, '').replace(/\*\*|~~|_/g, '').slice(0, 160))}</span></button>`).join('')}</div>` : '<p class="empty" style="margin-top:16px">No pages found.</p>'}`;
+ const ps = pages(), q = (U.pq || '').trim().toLowerCase(), fs = folders();
+ const cur = U.pfolder && U.pfolder !== 'all' && (U.pfolder === 'none' || fs.some(f => f.id === U.pfolder)) ? U.pfolder : 'all';
+ const inFolder = p => cur === 'all' || (cur === 'none' ? !folderOf(p) : folderOf(p) === cur);
+ const allTags = new Map(); for (const p of ps) for (const t of tagsOf(p)) allTags.set(t, (allTags.get(t) || 0) + 1);
+ const tag = U.ptag && allTags.has(U.ptag) ? U.ptag : null;
+ let shown = ps.filter(p => inFolder(p) && (!tag || tagsOf(p).includes(tag)) && (!q || (p.title + ' ' + (p.body || '')).toLowerCase().includes(q)));
+ if (U.psort === 'title') shown = shown.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(a.title || 'Untitled').localeCompare(String(b.title || 'Untitled')));
+ const curName = cur === 'all' ? 'All notes' : cur === 'none' ? 'Notes' : (fs.find(f => f.id === cur) || {}).name;
+ const count = f => ps.filter(p => f === 'all' || (f === 'none' ? !folderOf(p) : folderOf(p) === f)).length;
+ const fbtn = (id, name, ic) => `<button type="button" class="fbtn" data-act="pfolder" data-id="${esc(id)}" aria-pressed="${cur === id}">${icon(ic, 18)}<span class="fn" dir="auto">${esc(name)}</span><span class="fc">${count(id)}</span></button>`;
+ const folderNav = `<nav class="pfolders" aria-label="Folders">${fbtn('all', 'All notes', 'page')}${fs.map(f => fbtn(f.id, f.name, 'folder')).join('')}${fs.length ? fbtn('none', 'Notes', 'page') : ''}<button type="button" class="fbtn add" data-act="folder-new">${icon('plus', 18)}<span class="fn">New folder</span></button></nav>`;
+ const tagNav = allTags.size ? `<div class="ptags" role="group" aria-label="Tags">${[...allTags].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t, n]) => `<button type="button" class="tagc" data-act="ptag" data-id="${esc(t)}" aria-pressed="${tag === t}">#${esc(t)} <span>${n}</span></button>`).join('')}</div>` : '';
+ const preview = p => String(p.body || '').replace(/^[#>\-* \[\]xX0-9.]+/gm, '').replace(/\*\*|~~|__|\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim().slice(0, 140);
+ const when = p => { if (!p.updatedAt) return ''; const d = new Date(p.updatedAt), day = ymd(d), dd = diffDays(day, today()); return dd === 0 ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : dd > -7 ? WDL[d.getDay()] : `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(2)}`; };
+ const group = p => { if (p.pinned) return 'Pinned'; if (U.psort === 'title') return 'Notes'; const day = ymd(new Date(p.updatedAt || 0)), dd = diffDays(day, today()); if (dd === 0) return 'Today'; if (dd === -1) return 'Yesterday'; if (dd > -7) return 'Previous 7 days'; if (dd > -30) return 'Previous 30 days'; const d = new Date(p.updatedAt || 0); return d.getFullYear() === new Date().getFullYear() ? MONTHS[d.getMonth()] : String(d.getFullYear()); };
+ const fName = p => { const f = fs.find(x => x.id === folderOf(p)); return f ? f.name : ''; };
+ let list = '';
+ if (!shown.length) list = `<p class="empty" style="margin-top:16px">${q || tag ? 'No notes match.' : cur === 'all' ? 'No notes yet. Tap New note to start one.' : 'This folder is empty.'}</p>`;
+ else if (U.pview === 'grid') list = `<div class="pages">${shown.map(p => `<button type="button" class="pcard p${PAGE_ICONS.indexOf(p.icon || 'page') % 5}" data-act="open-rec" data-id="${p.id}"><span class="pi">${icon(p.icon || 'page')}</span><span class="tn" dir="auto">${p.pinned ? '★ ' : ''}${esc(p.title || 'Untitled')}</span><span class="nb" dir="auto">${esc(preview(p))}</span></button>`).join('')}</div>`;
+ else {
+  const groups = []; for (const p of shown) { const g = group(p); const last = groups[groups.length - 1]; if (last && last[0] === g) last[1].push(p); else groups.push([g, [p]]); }
+  list = groups.map(([g, rows]) => `<h3 class="ngroup">${esc(g)}</h3><ul class="nlist">${rows.map(p => `<li><button type="button" class="nrow" data-act="open-rec" data-id="${p.id}"><span class="nt" dir="auto">${esc(p.title || 'Untitled')}</span><span class="nm"><b>${esc(when(p))}</b> <span dir="auto">${esc(preview(p)) || 'No additional text'}</span></span>${cur === 'all' && fName(p) ? `<span class="nf">${icon('folder', 14)} ${esc(fName(p))}</span>` : ''}</button></li>`).join('')}</ul>`).join('');
+ }
+ return `<div class="headrow"><h1 id="screen-title" tabindex="-1">Pages</h1><button type="button" class="btn sm primary" data-act="new-page">${icon('plus', 16)} New note</button></div>
+<div class="pwrap"><aside class="pside">${folderNav}${tagNav}</aside><section class="pmain" aria-label="${esc(curName)}">
+<div class="ptools"><div class="inline" style="margin-top:0;flex:1"><label class="vh" for="psearch">Search notes</label><input type="search" id="psearch" data-input="pq" placeholder="Search ${esc(cur === 'all' ? 'all notes' : curName)}…" value="${esc(U.pq || '')}"></div>
+<div class="seg pseg" role="group" aria-label="View" style="margin-top:0"><button type="button" data-act="pview" data-id="list" aria-pressed="${U.pview !== 'grid'}" aria-label="List">${icon('rows', 18)}</button><button type="button" data-act="pview" data-id="grid" aria-pressed="${U.pview === 'grid'}" aria-label="Gallery">${icon('grid', 18)}</button></div></div>
+<div class="pbar"><h2 style="margin:0">${esc(curName)}${tag ? ` <small>#${esc(tag)}</small>` : ''} <small>${shown.length} ${shown.length === 1 ? 'note' : 'notes'}</small></h2><span>${cur !== 'all' && cur !== 'none' ? `<button type="button" class="linkish" data-act="folder-edit" data-id="${esc(cur)}">Edit folder</button> · ` : ''}<button type="button" class="linkish" data-act="psort">${U.psort === 'title' ? 'Sorted by title' : 'Sorted by date edited'}</button></span></div>
+${list}</section></div>`;
 }
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const folders = () => (HOME.folders || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+const folderOf = p => (p.folder && (HOME.folders || []).some(f => f.id === p.folder) ? p.folder : '');
+// Tags are written in the note itself, like Apple Notes: #word (a heading's "# " doesn't count).
+const tagsOf = p => { const out = new Set(); const re = /(^|[\s(])#([\p{L}\p{N}][\p{L}\p{N}_-]{0,39})/gu; let m; const b = String(p.body || '').replace(/\]\([^)]*\)/g, ']'); while ((m = re.exec(b))) out.add(m[2].toLowerCase()); return [...out]; };
 
 /* ================= Sunday reset ================= */
 const RESET_STEPS = ['Look back', 'The week ahead', 'Meals', 'Money', 'House', 'Habits', 'Done'];
