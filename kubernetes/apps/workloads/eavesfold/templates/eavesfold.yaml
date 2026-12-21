@@ -143,3 +143,23 @@ spec:
     - name: http
       port: 80
       targetPort: http
+---
+# Home-network address (MetalLB homelab-static pin, see metallb/templates/pool.yaml):
+# http://192.168.1.202 on home Wi-Fi, and from anywhere on the tailnet through the
+# subnet router's already-approved 192.168.1.0/24 route. Needs no new Tailscale
+# device or route. Note: anyone on the home LAN can open it too (no login).
+apiVersion: v1
+kind: Service
+metadata:
+  name: eavesfold-lan
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    metallb.io/loadBalancerIPs: {{ .Values.eavesfold.lanIP | quote }}
+spec:
+  type: LoadBalancer
+  selector:
+    app: eavesfold
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

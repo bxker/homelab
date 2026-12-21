@@ -4,6 +4,9 @@ eavesfold:
   # Fixed ClusterIP advertised by the subnet router (keep equal to the /32 in
   # infrastructure/tailscale/templates/connector.yaml): http://10.43.0.80 on the tailnet
   subnetIP: 10.43.0.80
+  # Home-network address (MetalLB homelab-static pin; keep pool.yaml and
+  # docs/GETTING-STARTED.md "IP Address Plan" in sync): http://192.168.1.202
+  lanIP: 192.168.1.202
   # db.json (every list, task, goal, page, …) and uploaded photos
   storageClassName: longhorn
   size: 2Gi

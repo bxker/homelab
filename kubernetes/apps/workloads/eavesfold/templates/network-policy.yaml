@@ -1,5 +1,5 @@
-# Only the Tailscale operator's proxy (namespace tailscale) may connect, so the app is
-# reachable from the tailnet and from nothing else in the cluster or on the LAN.
+# Only the Tailscale proxies (namespace tailscale) and the home LAN (eavesfold-lan,
+# 192.168.1.202) may connect; nothing else in the cluster can.
 # The app makes no outbound connections; the browser loads Google Fonts itself.
 # kube-router (k3s's NetworkPolicy controller) still lets the pod's own node through
 # (kubelet probes), and kubectl exec/port-forward are not filtered.
@@ -27,6 +27,14 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: tailscale
+      ports:
+        - protocol: TCP
+          port: 8080
+    # eavesfold-lan (192.168.1.202): home devices, and the nodes when kube-proxy
+    # forwards from another node (it rewrites the source to the node's IP).
+    - from:
+        - ipBlock:
+            cidr: 192.168.1.0/24
       ports:
         - protocol: TCP
           port: 8080

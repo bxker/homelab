@@ -3,7 +3,9 @@
 Shared household organizer (calendar, tasks, lists, house jobs, bills, projects, trips,
 meals, goals, pages). Served on the tailnet only, at `http://eavesfold` (its own
 Tailscale device) and at `http://10.43.0.80` (through the subnet router, which
-advertises just that address; approve the route in the Tailscale admin console).
+advertises just that address; approve the route in the Tailscale admin console),
+and at `http://192.168.1.202` on the home LAN, which tailnet devices also reach
+through the subnet router's existing 192.168.1.0/24 route.
 
 - `files/`: the app's own files, unchanged from the Claude artifact, plus
   `server.js` (static files, a JSON document store on `/data`, live updates over SSE,
