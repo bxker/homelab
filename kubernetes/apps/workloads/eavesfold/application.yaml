@@ -21,7 +21,10 @@ spec:
     namespace: eavesfold
   syncPolicy:
     automated: { prune: true, selfHeal: true }
-    syncOptions: [CreateNamespace=true]
+    # Server-side apply: the eavesfold-files ConfigMap (~230 KB) plus the
+    # last-applied-configuration copy client-side apply adds would pass the
+    # 256 KiB annotation limit, so the ConfigMap is rejected and the pod never starts.
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
     # Pod Security: warn and audit at restricted; enforce baseline (workload namespace).
     managedNamespaceMetadata:
       labels:
