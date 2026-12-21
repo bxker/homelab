@@ -247,3 +247,36 @@ async function saveFile(name, text, type) {
  try { const d = window.claude && claude.use ? await claude.use('downloads') : null; if (!d) throw 0; await d.save({ filename: name, data: new Blob([text], { type }) }); toast('Saved ' + name); }
  catch (e) { try { await navigator.clipboard.writeText(text); toast('Downloads aren’t available here, so it was copied instead.'); } catch (e2) { toast('Couldn’t save or copy the file in this view.'); } }
 }
+/* Import a file: the app's own backup ({home, items}), the server's export ({docs}),
+   or an import file made elsewhere ({eavesfold: 'import', home: {folders}, items}).
+   Only adds: an id that's already here is skipped, so the same file can be imported twice. */
+function readImportFile(text) {
+ let j; try { j = JSON.parse(text); } catch (e) { return { error: 'That isn’t a JSON file.' }; }
+ let items = [], home = null;
+ if (Array.isArray(j.items)) { items = j.items; home = j.home || null; }
+ else if (j.docs && typeof j.docs === 'object') { for (const [k, v] of Object.entries(j.docs)) { if (k.startsWith('items/') && v && v.type) items.push({ ...v, id: k.slice(6) }); else if (k === 'home/settings') home = v; } }
+ else return { error: 'This file doesn’t look like an Eavesfold backup or import file.' };
+ items = items.filter(r => r && typeof r === 'object' && r.id && TYPE[r.type]);
+ return { items, home };
+}
+function sheetImportFile(name, text) {
+ const r = readImportFile(text);
+ if (r.error) { toast(r.error); return; }
+ const fresh = r.items.filter(x => !R.has(x.id));
+ // A list that's already here still gets the file's "Buy again" suggestions.
+ const recents = r.items.filter(x => x.type === 'list' && R.has(x.id) && Array.isArray(x.recent)).map(x => ({ id: x.id, add: x.recent.filter(t => !(R.get(x.id).recent || []).some(y => String(y).toLowerCase() === String(t).toLowerCase())) })).filter(x => x.add.length);
+ const newFolders = ((r.home && r.home.folders) || []).filter(f => f && f.id && f.name && !(HOME.folders || []).some(x => x.id === f.id));
+ const counts = {}; for (const x of fresh) counts[x.type] = (counts[x.type] || 0) + 1;
+ const plural = (t, n) => { const w = TYPE[t][0].toLowerCase(); return n + ' ' + (n === 1 ? w : w === 'house job' ? 'house jobs' : w === 'dinner' ? 'meals' : w.endsWith('y') ? w.slice(0, -1) + 'ies' : w + 's'); };
+ U.impFile = { name, items: fresh, folders: newFolders, recents };
+ U.sheet = { kind: 'import-file' };
+ openSheet(`${shead('Import ' + esc(name))}${fresh.length || newFolders.length || recents.length ? `<p>This adds:</p><ul style="margin:6px 0 0;padding-left:20px;line-height:1.7">${Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([t, n]) => `<li>${esc(plural(t, n))}</li>`).join('')}${newFolders.length ? `<li>${newFolders.length} page ${newFolders.length === 1 ? 'folder' : 'folders'}</li>` : ''}${recents.length ? `<li>${recents.reduce((n, x) => n + x.add.length, 0)} “Buy again” suggestions</li>` : ''}</ul>${r.items.length > fresh.length ? `<p class="note">${r.items.length - fresh.length} already here, so they’re skipped.</p>` : ''}<div class="btns"><button type="button" class="btn primary" data-act="import-file-go">Import</button></div>` : `<p>Everything in this file is already here. Nothing to add.</p>`}`);
+}
+function doImportFile() {
+ const p = U.impFile; if (!p) return;
+ if (p.folders.length) { const h = JSON.parse(JSON.stringify(HOME)); h.folders = [...(h.folders || []), ...p.folders]; saveHome(h, false); }
+ for (const x of p.recents || []) { const l = R.get(x.id); if (l) patch(l.id, { recent: [...(l.recent || []), ...x.add].slice(-60) }, false); }
+ let n = 0; for (const x of p.items) { if (R.has(x.id)) continue; const { by, updatedAt, ...rest } = x; put(rest, false); n++; }
+ logAct('imported', { id: 'home', type: 'home', title: n + ' things from ' + p.name });
+ U.impFile = null; closeSheet(); toast('Imported ' + n + (n === 1 ? ' thing' : ' things'));
+}

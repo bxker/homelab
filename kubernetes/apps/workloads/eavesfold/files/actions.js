@@ -81,6 +81,7 @@ function act(a, el) {
   case 'new-event': closeSheet(); sheetEvent(null, { date: id }); break;
   case 'export': closeSheet(); sheetExport(); break;
   case 'import-ics': closeSheet(); sheetImport(); break;
+  case 'import-file-go': doImportFile(); break;
   /* tasks */
   case 'new-task': closeSheet(); sheetTask(null, { project: U.view === 'projects' && U.detail ? U.detail : '' }); break;
   case 'task-tick': finishTask(id); if (el.dataset.close) closeSheet(); break;
@@ -180,6 +181,7 @@ document.addEventListener('click', e => {
 $('fab').onclick = sheetQuick;
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('picker').classList.contains('on')) closePicker(); else if ($('sheet').classList.contains('on')) closeSheet(); } });
 document.addEventListener('input', e => {
+ if (e.target && e.target.dataset && e.target.dataset.input === 'import-file') { const file = e.target.files && e.target.files[0]; e.target.value = ''; if (file) file.text().then(t => sheetImportFile(file.name, t)).catch(() => toast('Couldn’t read that file.')); return; }
  const t = e.target;
  if (t.id && t.id.startsWith('cap-')) { if (!t.value.trim()) U.cap.kind = null; capPreview(t); }
  else if (t.id === 'pickq') drawPicker();
