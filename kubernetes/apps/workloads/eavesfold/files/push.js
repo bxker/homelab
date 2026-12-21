@@ -1,4 +1,4 @@
-// Web push for Eavesfold Home: VAPID keys, subscriptions, message encryption
+// Web push for Pino: VAPID keys, subscriptions, message encryption
 // (RFC 8291, aes128gcm) and the reminder schedule. No dependencies.
 //
 // What gets sent, in the server's time zone (TZ):
@@ -195,7 +195,7 @@ function createPush({ dataDir, getItems, getPeople, subject }) {
       save(); return rec;
     },
     unsubscribe(endpoint) { st.subs = st.subs.filter(s => s.endpoint !== endpoint); save(); },
-    test(endpoint) { const s = st.subs.find(x => x.endpoint === endpoint); return s ? sendTo(s, { title: 'Eavesfold Home', body: 'Notifications are on for this device.', tag: 'test', url: '/' }, 'high') : Promise.resolve({ status: 404 }); },
+    test(endpoint) { const s = st.subs.find(x => x.endpoint === endpoint); return s ? sendTo(s, { title: 'Pino', body: 'Notifications are on for this device.', tag: 'test', url: '/' }, 'high') : Promise.resolve({ status: 404 }); },
     tick, onLog,
   };
 }

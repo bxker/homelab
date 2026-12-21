@@ -23,7 +23,7 @@ async function start(env = {}) {
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise((resolve, reject) => {
-    child.stdout.on('data', d => { if (String(d).includes('Eavesfold Home on')) resolve(); });
+    child.stdout.on('data', d => { if (String(d).includes('Pino on')) resolve(); });
     child.on('exit', code => reject(new Error(`server exited ${code}`)));
   });
   return { port, data, stop: () => new Promise(r => { child.on('exit', r); child.kill('SIGTERM'); }) };

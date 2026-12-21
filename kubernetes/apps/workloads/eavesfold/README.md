@@ -1,4 +1,4 @@
-# Eavesfold Home
+# Pino (formerly Eavesfold Home)
 
 Shared household organizer (calendar, tasks, lists, house jobs, bills, projects, trips,
 meals, goals, pages). Served on the tailnet at `https://eavesfold.<tailnet>.ts.net`

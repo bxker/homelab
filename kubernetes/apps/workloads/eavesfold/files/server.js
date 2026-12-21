@@ -1,4 +1,4 @@
-// Eavesfold Home server: static files, a JSON document store on the volume,
+// Pino server: static files, a JSON document store on the volume,
 // live updates over Server-Sent Events, and photo uploads. No dependencies.
 // No login: reached on the tailnet and the home LAN (see templates/network-policy.yaml).
 // Since any web page a household member opens could send requests here, the server
@@ -86,7 +86,7 @@ function serveStatic(res, rel) {
     if (err) return send(res, 404, 'Not found', 'text/plain');
     const ext = path.extname(file);
     if (ext === '.html') buf = Buffer.from(buf.toString('utf8')
-      .replace('</head>', '<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="icon-180.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="Eavesfold">\n</head>')
+      .replace('</head>', '<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="icon-180.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="Pino">\n</head>')
       .replace('<script src="core.js"></script>', '<script src="claude-shim.js"></script>\n<script src="push-client.js"></script>\n<script src="core.js"></script>'));
     res.writeHead(200, { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'" });
@@ -178,4 +178,4 @@ const server = http.createServer(async (req, res) => {
     else res.end();
   }
 });
-server.listen(PORT, () => console.log(`Eavesfold Home on :${PORT}, ${Object.keys(docs).length} documents`));
+server.listen(PORT, () => console.log(`Pino on :${PORT}, ${Object.keys(docs).length} documents`));

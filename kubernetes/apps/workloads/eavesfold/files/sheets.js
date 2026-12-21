@@ -213,7 +213,7 @@ function sheetExport() {
 <p class="note">Re-export after big changes. Importing the new file updates the same events instead of adding copies in most calendar apps.</p></form>`);
 }
 function buildIcs(o) {
- const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eavesfold Home//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:' + (HOME.name || 'Our home')];
+ const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Pino//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:' + (HOME.name || 'Our home')];
  const ie = s => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
  const dt = (d, t) => d.replace(/-/g, '') + (t ? 'T' + t.replace(':', '') + '00' : '');
  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '').slice(0, 15) + 'Z';
@@ -261,7 +261,7 @@ function readImportFile(text) {
  let items = [], home = null;
  if (Array.isArray(j.items)) { items = j.items; home = j.home || null; }
  else if (j.docs && typeof j.docs === 'object') { for (const [k, v] of Object.entries(j.docs)) { if (k.startsWith('items/') && v && v.type) items.push({ ...v, id: k.slice(6) }); else if (k === 'home/settings') home = v; } }
- else return { error: 'This file doesn’t look like an Eavesfold backup or import file.' };
+ else return { error: 'This file doesn’t look like a Pino backup or import file.' };
  items = items.filter(r => r && typeof r === 'object' && r.id && TYPE[r.type]);
  return { items, home };
 }

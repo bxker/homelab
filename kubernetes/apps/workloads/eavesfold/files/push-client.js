@@ -78,9 +78,9 @@
     switch (S.phase) {
       case 'checking': return note('Checking…');
       case 'http': return note(`Notifications need the secure address. Open <b>https://${esc(location.hostname.split('.')[0])}.</b><i>your-tailnet</i><b>.ts.net</b> instead, add it to your Home Screen, and turn them on there.`);
-      case 'install': return note('Add Eavesfold to your Home Screen first: tap <b>Share</b>, then <b>Add to Home Screen</b>. Open it from the new icon and come back here to turn notifications on.');
-      case 'unsupported': return note('This browser can’t receive notifications from Eavesfold.');
-      case 'denied': return note(ios ? 'Notifications are blocked. Turn them on in the iPhone’s <b>Settings → Notifications → Eavesfold</b>, then come back here.' : 'Notifications are blocked for this site. Allow them in the browser’s site settings, then reload.');
+      case 'install': return note('Add Pino to your Home Screen first: tap <b>Share</b>, then <b>Add to Home Screen</b>. Open it from the new icon and come back here to turn notifications on.');
+      case 'unsupported': return note('This browser can’t receive notifications from Pino.');
+      case 'denied': return note(ios ? 'Notifications are blocked. Turn them on in the iPhone’s <b>Settings → Notifications → Pino</b>, then come back here.' : 'Notifications are blocked for this site. Allow them in the browser’s site settings, then reload.');
       case 'error': return note('Couldn’t check notifications. <button type="button" class="btn sm" data-act="push-refresh">Try again</button>');
       case 'off': return `${h}<p class="note" style="margin-top:0">Get reminders for events and tasks, an 8am summary of what’s due today, and a heads-up when someone else adds or finishes something. Each device is set up separately.</p><div class="btns"><button type="button" class="btn primary" data-act="push-on"${S.busy ? ' disabled' : ''}>${S.busy ? 'Turning on…' : 'Turn on notifications'}</button></div>`;
       case 'on': {
