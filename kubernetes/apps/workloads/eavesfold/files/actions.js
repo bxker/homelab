@@ -81,6 +81,7 @@ function act(a, el) {
   case 'new-event': closeSheet(); sheetEvent(null, { date: id }); break;
   case 'export': closeSheet(); sheetExport(); break;
   case 'import-ics': closeSheet(); sheetImport(); break;
+  case 'import-file-go': doImportFile(); break;
   /* tasks */
   case 'new-task': closeSheet(); sheetTask(null, { project: U.view === 'projects' && U.detail ? U.detail : '' }); break;
   case 'task-tick': finishTask(id); if (el.dataset.close) closeSheet(); break;
@@ -143,7 +144,14 @@ function act(a, el) {
   case 'pack-who': { const p = R.get(id); if (!p) break; const ids = HOME.people.map(x => x.id); const cur = whoList(p.who); const opts = [[], ...ids.map(x => [x])]; const i = opts.findIndex(o => o.length ? cur.length === 1 && cur[0] === o[0] : isEveryone(p.who)); patch(id, { who: opts[(i + 1) % opts.length] }, false); break; }
   case 'pack-basics': { PACK_BASICS.forEach((t, i) => put({ id: uid('pk'), type: 'pack', trip: id, title: t, done: false, who: [], order: Date.now() + i }, false)); logAct('added', R.get(id), 'Packing basics'); break; }
   /* pages */
-  case 'new-page': { closeSheet(); const p = put({ id: uid('pg'), type: 'page', title: '', body: '', icon: 'page', links: [] }, 'added'); go('pages', p.id); setTimeout(() => { const t = $('ptitle'); if (t) t.focus(); }, 50); break; }
+  case 'new-page': { closeSheet(); const fo = U.pfolder && U.pfolder !== 'all' && U.pfolder !== 'none' && folders().some(f => f.id === U.pfolder) ? U.pfolder : ''; const p = put({ id: uid('pg'), type: 'page', title: '', body: '', icon: 'page', folder: fo, createdAt: Date.now(), links: [] }, 'added'); go('pages', p.id); setTimeout(() => { const t = $('ptitle'); if (t) t.focus(); }, 50); break; }
+  case 'pfolder': U.pfolder = id; U.ptag = null; saveUi(); render(); break;
+  case 'ptag': U.ptag = U.ptag === id ? null : id; render(); break;
+  case 'ptag-open': U.ptag = id; U.pfolder = 'all'; U.pq = ''; go('pages'); break;
+  case 'pview': U.pview = id; saveUi(); render(); break;
+  case 'psort': U.psort = U.psort === 'title' ? 'edited' : 'title'; render(); break;
+  case 'folder-new': case 'folder-edit': sheetFolder(a === 'folder-edit' ? id : null); break;
+  case 'folder-del': { const f = (HOME.folders || []).find(x => x.id === id); if (!f) break; const inIt = pages().filter(p => p.folder === id); const h = JSON.parse(JSON.stringify(HOME)); h.folders = h.folders.filter(x => x.id !== id); inIt.forEach(p => patch(p.id, { folder: '' }, false)); saveHome(h, 'edited'); U.pfolder = 'all'; saveUi(); closeSheet(); toast(`Deleted “${f.name}”` + (inIt.length ? `. Its ${inIt.length} ${inIt.length === 1 ? 'note is' : 'notes are'} in Notes now.` : ''), () => { const h2 = JSON.parse(JSON.stringify(HOME)); h2.folders = [...(h2.folders || []), f]; inIt.forEach(p => patch(p.id, { folder: id }, false)); saveHome(h2); }); break; }
   case 'page-icon': patch(id, { icon: el.dataset.q }, false); break;
   case 'page-pin': { const p = R.get(id); if (p) patch(id, { pinned: !p.pinned }, 'edited', p.pinned ? 'Unpinned' : 'Pinned'); break; }
   /* links */
@@ -180,10 +188,12 @@ document.addEventListener('click', e => {
 $('fab').onclick = sheetQuick;
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('picker').classList.contains('on')) closePicker(); else if ($('sheet').classList.contains('on')) closeSheet(); } });
 document.addEventListener('input', e => {
+ if (e.target && e.target.dataset && e.target.dataset.input === 'import-file') { const file = e.target.files && e.target.files[0]; e.target.value = ''; if (file) file.text().then(t => sheetImportFile(file.name, t)).catch(() => toast('Couldn’t read that file.')); return; }
  const t = e.target;
  if (t.id && t.id.startsWith('cap-')) { if (!t.value.trim()) U.cap.kind = null; capPreview(t); }
  else if (t.id === 'pickq') drawPicker();
  else if (t.dataset && t.dataset.input === 'pq') { U.pq = t.value; render(); }
+ else if (t.dataset && t.dataset.input === 'pfolder-move') { const fo = t.value; const p = R.get(t.dataset.id); if (p && (p.folder || '') !== fo) { patch(p.id, { folder: fo }, false); toast(fo ? 'Moved to ' + ((HOME.folders || []).find(x => x.id === fo) || {}).name : 'Moved to Notes'); } }
  else if (t.name === 'progress' && $('pout')) $('pout').textContent = t.value + '%';
 });
 document.addEventListener('change', async e => {
@@ -216,9 +226,10 @@ document.addEventListener('submit', e => {
   case 'quote': { const p = R.get(f.dataset.id); if (!p || !v('who')) return; patch(p.id, { quotes: [...(p.quotes || []), { id: uid('q'), who: v('who'), amt: parseMoney(v('amt')), note: v('note'), chosen: false }] }, 'edited', 'Quote from ' + v('who') + ' ' + money(parseMoney(v('amt')))); return; }
   case 'expense': { const p = R.get(f.dataset.id); if (!p || !v('label')) return; patch(p.id, { expenses: [...(p.expenses || []), { id: uid('x'), label: v('label'), amt: parseMoney(v('amt')), date: today(), by: me() }] }, 'edited', 'Spent ' + money(parseMoney(v('amt'))) + ' on ' + v('label')); return; }
   case 'pack': { const t = v('t'); if (!t) return; put({ id: uid('pk'), type: 'pack', trip: f.dataset.id, title: t, done: false, who: [], order: Date.now() }, false); $('packin').value = ''; $('packin').focus(); return; }
+  case 'folder': { const name = v('name').slice(0, 40); if (!name) return; const h = JSON.parse(JSON.stringify(HOME)); h.folders = h.folders || []; const ex = f.dataset.id && h.folders.find(x => x.id === f.dataset.id); if (ex) ex.name = name; else { const nf = { id: uid('fd'), name }; h.folders.push(nf); U.pfolder = nf.id; U.ptag = null; saveUi(); } saveHome(h, 'edited'); closeSheet(); toast(ex ? 'Renamed' : 'Folder added'); return; }
   case 'page-title': { patch(f.dataset.id, { title: v('title') || 'Untitled' }, 'edited'); f.querySelector('input').blur(); return; }
   case 'event': { if (!v('title') || !v('date')) return; const st = v('start'), en = v('end'); if (st && en && en < st) { const er = $('ferr'); er.hidden = false; er.textContent = 'The end time is before the start time.'; return; } put({ ...base('ev', { type: 'event' }), title: v('title'), date: v('date'), start: st, end: en, who: readWho(f), repeat: v('repeat'), alert: v('alert'), where: v('where'), notes: readNotes(), links: readLinks(f) }); U.calDay = v('date'); closeSheet(); toast(s.id ? 'Saved' : 'Added to ' + dayLabel(v('date'))); return; }
-  case 'task': { if (!v('title')) return; put({ done: false, ...base('tk', { type: 'task' }), title: v('title'), due: v('due'), time: v('time'), who: readWho(f), project: v('project'), notes: readNotes(), links: readLinks(f) }); closeSheet(); toast(s.id ? 'Saved' : 'Task added'); return; }
+  case 'task': { if (!v('title')) return; put({ done: false, ...base('tk', { type: 'task' }), title: v('title'), due: v('due') || (v('time') ? today() : ''), time: v('time'), who: readWho(f), project: v('project'), notes: readNotes(), links: readLinks(f) }); closeSheet(); toast(s.id ? 'Saved' : 'Task added'); return; }
   case 'goal': { if (!v('title')) return; const b = base('g', { type: 'goal', log: {} }); let st = v('start'), du = v('due'); if (st && du && st > du) [st, du] = [du, st]; const status = v('status'); const prog = f.progress ? +f.progress.value : b.progress || 0; U.lastArea = v('category'); put({ ...b, title: v('title'), category: v('category'), status, who: readWho(f), cadence: v('cadence'), priority: v('priority'), start: st, due: du, target: v('target'), notes: readNotes(), links: readLinks(f), progress: status === 'Done' ? 100 : prog }, s.id && b.status !== status && status === 'Done' ? 'completed' : undefined); closeSheet(); toast(s.id ? 'Saved' : 'Goal added'); return; }
   case 'meal': { if (!v('title')) return; const b = base('meal', { type: 'meal' }); const ing = f.ingredients.value; put({ ...b, title: v('title'), date: v('date'), cook: v('cook'), ingredients: ing, recipe: f.recipe ? f.recipe.value : (b.recipe || ''), shopped: b.ingredients === ing ? !!b.shopped : false }, s.id ? 'edited' : 'planned'); closeSheet(); return; }
   case 'recipe': { if (!v('title')) return; put({ ...base('rc', { type: 'recipe' }), title: v('title'), ingredients: f.ingredients.value, steps: readNotes(), tags: v('tags') }); closeSheet(); return; }

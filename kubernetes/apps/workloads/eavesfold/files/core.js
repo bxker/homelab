@@ -28,7 +28,7 @@ const I = {
  cal: 'M4 6h16v14H4z M4 10h16 M9 3v4 M15 3v4', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
  task: 'M9 12l2 2 4-4 M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z',
  goal: 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8z M12 11.5v1',
- meal: 'M7 3v8a2 2 0 0 0 4 0V3 M9 11v10 M16 3c-2 2-2 6 0 8v10', page: 'M6 3h9l4 4v14H6z M14 3v5h5 M9 13h6 M9 17h4',
+ meal: 'M7 3v8a2 2 0 0 0 4 0V3 M9 11v10 M16 3c-2 2-2 6 0 8v10', page: 'M6 3h9l4 4v14H6z M14 3v5h5 M9 13h6 M9 17h4', folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', tag: 'M3 11V4a1 1 0 0 1 1-1h7l10 10-8 8z M7.5 7.5h.01', grid: 'M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z', rows: 'M4 6h16 M4 12h16 M4 18h16',
  more: 'M5 5h5v5H5z M14 5h5v5h-5z M5 14h5v5H5z M14 14h5v5h-5z', home: 'M3 11l9-7 9 7M5 10v10h14V10',
  plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18', flag: 'M5 21V4 M5 4h11l-2 4 2 4H5',
  repeat: 'M4 12a8 8 0 0 1 14-5l2 2 M20 4v5h-5 M20 12a8 8 0 0 1-14 5l-2-2 M4 20v-5h5',
@@ -295,8 +295,8 @@ const billNext = (due, rep) => rep === 'monthly' ? addMonths(due, 1) : rep === '
 /* ================= ui state ================= */
 const VIEWS = ['today', 'calendar', 'tasks', 'lists', 'house', 'money', 'projects', 'goals', 'meals', 'trips', 'pages', 'reset', 'activity', 'family', 'more'];
 const U = { view: 'today', who: 'all', calDay: null, calMonth: null, calMode: 'month', listId: null, gview: 'areas', sort: ['due', 1], detail: null, sheet: null, mealTab: 'week', tq: null, cap: { kind: null }, resetStep: 0, actWho: 'all' };
-try { const s = JSON.parse(localStorage.getItem('eavesfold.home.ui') || 'null'); if (s) for (const k of ['who', 'calMode', 'listId', 'gview', 'sort']) if (s[k] != null) U[k] = s[k]; } catch (e) {}
-const saveUi = () => { try { localStorage.setItem('eavesfold.home.ui', JSON.stringify({ who: U.who, calMode: U.calMode, listId: U.listId, gview: U.gview, sort: U.sort })); } catch (e) {} };
+try { const s = JSON.parse(localStorage.getItem('eavesfold.home.ui') || 'null'); if (s) for (const k of ['who', 'calMode', 'listId', 'gview', 'sort', 'pfolder', 'pview']) if (s[k] != null) U[k] = s[k]; } catch (e) {}
+const saveUi = () => { try { localStorage.setItem('eavesfold.home.ui', JSON.stringify({ who: U.who, calMode: U.calMode, listId: U.listId, gview: U.gview, sort: U.sort, pfolder: U.pfolder, pview: U.pview })); } catch (e) {} };
 
 /* ================= theme (per device) ================= */
 let THEME = 'auto';
