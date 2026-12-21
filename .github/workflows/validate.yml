@@ -139,6 +139,16 @@ jobs:
             python:3.14.8-slim-trixie \
             python3 -I -W error -m unittest discover -s /src -v
 
+      # Eavesfold server tests, in the image the app runs. Keep the tag identical to
+      # kubernetes/apps/workloads/eavesfold/templates/eavesfold.yaml.
+      - name: Eavesfold server tests
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm --user node \
+            -v "$PWD/kubernetes/apps/workloads/eavesfold/files:/src:ro" -w /src \
+            node:24.24.0-alpine3.25 \
+            node --test
+
   secrets:
     runs-on: ubuntu-latest
     permissions:

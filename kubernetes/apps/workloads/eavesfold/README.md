@@ -1,7 +1,7 @@
 # Eavesfold Home
 
 Shared household organizer (calendar, tasks, lists, house jobs, bills, projects, trips,
-meals, goals, pages). Served on the tailnet only, at `http://eavesfold` (its own
+meals, goals, pages). Served on the tailnet at `http://eavesfold` (its own
 Tailscale device) and at `http://10.43.0.80` (through the subnet router, which
 advertises just that address; approve the route in the Tailscale admin console),
 and at `http://192.168.1.202` on the home LAN, which tailnet devices also reach
@@ -15,18 +15,26 @@ through the subnet router's existing 192.168.1.0/24 route.
   official node image: nothing to build. Editing anything in `files/` restarts the pod.
 - Data: `/data/db.json` and `/data/assets/` on the `eavesfold-data` Longhorn volume,
   which ArgoCD never prunes or deletes. Back it up with a Longhorn recurring snapshot or backup.
-- Access: no login. The NetworkPolicy lets only the Tailscale operator's proxy in, so
-  anyone on the tailnet can use it and nothing on the LAN or in the cluster can.
-  Each person taps "This is me" once per device (Family & settings), since there is no
-  identity here.
+- Access: no login, so anyone on the tailnet or the home LAN can use it (see
+  `templates/network-policy.yaml`). Each person taps "This is me" once per device
+  (Family & settings), since there is no identity here.
+- Cross-site protection: any web page a household member opens can send requests to
+  these addresses, so `server.js` answers only Host names it was given
+  (`EAVESFOLD_HOSTS`, from `eavesfold.hostname`), `<hostname>.<tailnet>.ts.net` and IP
+  addresses (against DNS rebinding), and writes only with the `X-Eavesfold: 1` header
+  that `claude-shim.js` sends (a cross-site page can't send it without a CORS
+  preflight, which the server never approves). Tests: `cd files && node --test`.
 
 ## Moving data in from the artifact
 
-The store only accepts an import while it is empty (add `?replace=1` to overwrite).
-Never commit the data file: this repo is public.
+Import is off by default. Set `eavesfold.importEnabled: true` in `values.yaml`, let
+ArgoCD roll it out, import, then set it back to `false`. The store only accepts an
+import while it is empty (add `?replace=1` to overwrite). Never commit the data file:
+this repo is public.
 
 ```sh
-curl -X POST http://eavesfold/api/db/import --data-binary @eavesfold-data.json
+curl -X POST http://eavesfold/api/db/import -H 'Content-Type: application/json' \
+  -H 'X-Eavesfold: 1' --data-binary @eavesfold-data.json
 ```
 
 It also takes the app's own "Full backup (.json)" from Family & settings.
@@ -34,5 +42,5 @@ Photos uploaded in the artifact don't move; add them again.
 
 ## Updating the app
 
-Copy the artifact's files over `files/` (keep `server.js` and `claude-shim.js`),
-commit, and ArgoCD rolls it out.
+Copy the artifact's files over `files/` (keep `server.js`, `server.test.js` and
+`claude-shim.js`), run `node --test` in `files/`, commit, and ArgoCD rolls it out.

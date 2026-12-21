@@ -7,6 +7,7 @@
   const cache = new Map();          // path -> data
   const listeners = new Set();      // { kind, path, filters, prev, next }
   let ready = null;
+  const WRITE = { 'X-Eavesfold': '1' }; // server.js refuses writes without it (cross-site protection)
   const parent = p => p.split('/').slice(0, -1).join('/');
   const snapDoc = (path, data, pending) => ({ id: path.split('/').pop(), exists: data != null, data: () => data == null ? undefined : data, metadata: { fromCache: false, hasPendingWrites: !!pending } });
   const OPS = { '==': (a, b) => a === b, '!=': (a, b) => a !== b, '<': (a, b) => a < b, '<=': (a, b) => a <= b, '>': (a, b) => a > b, '>=': (a, b) => a >= b, in: (a, b) => b.includes(a), 'not-in': (a, b) => !b.includes(a), 'array-contains': (a, b) => Array.isArray(a) && a.includes(b) };
@@ -44,9 +45,9 @@
     return {
       id: path.split('/').pop(), path,
       async get() { await start(); return snapDoc(path, cache.get(path) ?? null); },
-      async set(data) { const d = Object.freeze(JSON.parse(JSON.stringify(data))); cache.set(path, d); touch(path, true); const r = await fetch('/api/db/doc?path=' + encodeURIComponent(path), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }); if (!r.ok) return fail(r); },
+      async set(data) { const d = Object.freeze(JSON.parse(JSON.stringify(data))); cache.set(path, d); touch(path, true); const r = await fetch('/api/db/doc?path=' + encodeURIComponent(path), { method: 'PUT', headers: { 'Content-Type': 'application/json', ...WRITE }, body: JSON.stringify(d) }); if (!r.ok) return fail(r); },
       async update(data) { const cur = cache.get(path); if (!cur) throw { code: 'invalid_argument', message: 'no such document' }; return this.set({ ...cur, ...data }); },
-      async delete() { cache.delete(path); touch(path, true); const r = await fetch('/api/db/doc?path=' + encodeURIComponent(path), { method: 'DELETE' }); if (!r.ok) return fail(r); },
+      async delete() { cache.delete(path); touch(path, true); const r = await fetch('/api/db/doc?path=' + encodeURIComponent(path), { method: 'DELETE', headers: WRITE }); if (!r.ok) return fail(r); },
       onSnapshot(next, error) { const l = { kind: 'doc', path, filters: [], prev: new Map(), next }; listeners.add(l); start().then(() => fire(l), e => error && error(e)); return () => listeners.delete(l); },
       collection: sub => query(path + '/' + sub, [])
     };
@@ -64,7 +65,7 @@
   }
   const db = Object.freeze({ doc: docRef, collection: p => query(p, []) });
   const user = Object.freeze({ id: async () => null, me: async () => ({ id: null, name: '', email: null, isOwner: false, canEdit: true, avatarUrl: '', color: '#888' }), isOwner: async () => false, canEdit: async () => true, can: async () => null, profiles: async ids => Object.fromEntries([].concat(ids).map(id => [id, { id, name: '', avatarUrl: '', color: '#888', email: null, isMe: false, guest: false, roles: null }])) });
-  const assets = Object.freeze({ async upload(blob, o = {}) { const r = await fetch('/api/assets', { method: 'POST', headers: { 'Content-Type': o.type || blob.type || 'application/octet-stream' }, body: blob }); if (!r.ok) return fail(r); return r.json(); } });
+  const assets = Object.freeze({ async upload(blob, o = {}) { const r = await fetch('/api/assets', { method: 'POST', headers: { 'Content-Type': o.type || blob.type || 'application/octet-stream', ...WRITE }, body: blob }); if (!r.ok) return fail(r); return r.json(); } });
   const downloads = Object.freeze({ async save({ filename, data }) { const b = data instanceof Blob ? data : new Blob([data]); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = filename || 'download'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); } });
   const caps = { db, user, assets, downloads };
   window.claude = Object.freeze({ use: name => Promise.resolve(caps[name] || null) });
