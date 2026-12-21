@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { createPush } = require('./push.js');
 
 const APP = process.env.APP_DIR || '/app';
 const DATA = process.env.DATA_DIR || '/data';
@@ -26,7 +27,7 @@ const IMG = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 
 // and IP literals are accepted too. A rebinding attack always arrives with its own name.
 const HOSTS = new Set(['localhost', ...String(process.env.EAVESFOLD_HOSTS || '').split(',').map(h => h.trim().toLowerCase()).filter(Boolean)]);
 const IMPORT = process.env.EAVESFOLD_IMPORT === '1';
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 
 fs.mkdirSync(ASSETS, { recursive: true });
 
@@ -45,6 +46,13 @@ function persist() {
 }
 function flushSync() { if (!saveTimer) return; clearTimeout(saveTimer); fs.writeFileSync(STORE + '.tmp', JSON.stringify({ v: 1, savedAt: new Date().toISOString(), docs })); fs.renameSync(STORE + '.tmp', STORE); }
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { flushSync(); } catch (e) { console.error(e); } process.exit(0); });
+/* ---------- web push (push.js): reminders and changes by others ---------- */
+const push = createPush({
+  dataDir: DATA,
+  subject: process.env.EAVESFOLD_PUSH_SUBJECT || 'https://github.com/bxker/homelab',
+  getItems: () => Object.entries(docs).filter(([k]) => k.startsWith('items/')).map(([k, v]) => ({ ...v.data, id: k.slice(6) })),
+  getPeople: () => ((docs['home/settings'] || {}).data || {}).people || [],
+});
 function hostOk(header) {
   const h = String(header || '').toLowerCase();
   const name = h.startsWith('[') ? h.slice(1, h.indexOf(']')) : h.replace(/:\d+$/, '');
@@ -77,7 +85,9 @@ function serveStatic(res, rel) {
   fs.readFile(file, (err, buf) => {
     if (err) return send(res, 404, 'Not found', 'text/plain');
     const ext = path.extname(file);
-    if (ext === '.html') buf = Buffer.from(buf.toString('utf8').replace('<script src="core.js"></script>', '<script src="claude-shim.js"></script>\n<script src="core.js"></script>'));
+    if (ext === '.html') buf = Buffer.from(buf.toString('utf8')
+      .replace('</head>', '<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="icon-180.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="Eavesfold">\n</head>')
+      .replace('<script src="core.js"></script>', '<script src="claude-shim.js"></script>\n<script src="push-client.js"></script>\n<script src="core.js"></script>'));
     res.writeHead(200, { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'" });
     res.end(buf);
@@ -111,7 +121,8 @@ const server = http.createServer(async (req, res) => {
         if (n > MAX_DOC) return send(res, 400, { code: 'invalid_argument', message: 'document over 256 KiB' });
         const old = docs[dp] ? Buffer.byteLength(JSON.stringify(docs[dp])) : 0;
         if (size - old + n > MAX_STORE) return send(res, 507, { code: 'quota_exceeded', message: 'store is full' });
-        const t = Date.now(); docs[dp] = { data, t }; size += n - old; persist(); broadcast(dp, data, t);
+        const t = Date.now(); const before = docs[dp] && docs[dp].data; docs[dp] = { data, t };
+        if (dp.startsWith('log/')) push.onLog(data, before); size += n - old; persist(); broadcast(dp, data, t);
         return send(res, 200, { ok: true, t });
       }
       if (req.method === 'DELETE') { if (docs[dp]) { size -= Buffer.byteLength(JSON.stringify(docs[dp])); delete docs[dp]; persist(); broadcast(dp, null, Date.now()); } return send(res, 200, { ok: true }); }
@@ -131,6 +142,17 @@ const server = http.createServer(async (req, res) => {
       docs = next; size = Buffer.byteLength(JSON.stringify(docs)); persist();
       for (const [k, v] of Object.entries(docs)) broadcast(k, v.data, t);
       return send(res, 200, { ok: true, imported: Object.keys(docs).length });
+    }
+    if (p === '/api/push/key' && req.method === 'GET') return send(res, 200, { key: push.publicKey });
+    if (p.startsWith('/api/push/') && req.method === 'POST') {
+      if (contentType(req) !== 'application/json') return send(res, 415, { code: 'invalid_argument', message: 'body must be application/json' });
+      let j; try { j = JSON.parse((await readBody(req, 8192)).toString('utf8')) || {}; } catch (e) { return send(res, 400, { code: 'invalid_argument', message: 'not JSON' }); }
+      const ep = String(j.endpoint || (j.subscription || {}).endpoint || '');
+      if (p === '/api/push/subscribe') { const rec = push.subscribe(j.subscription, j.person, j.prefs); return rec ? send(res, 200, { ok: true, person: rec.person, prefs: rec.prefs }) : send(res, 400, { code: 'invalid_argument', message: 'not a push subscription this server can use' }); }
+      if (p === '/api/push/unsubscribe') { push.unsubscribe(ep); return send(res, 200, { ok: true }); }
+      if (p === '/api/push/status') { const s = push.find(ep); return send(res, 200, s ? { subscribed: true, person: s.person, prefs: s.prefs } : { subscribed: false }); }
+      if (p === '/api/push/test') { const r = await push.test(ep); return send(res, r.status >= 200 && r.status < 300 ? 200 : 502, r); }
+      return send(res, 404, { code: 'not_found', message: 'no such push route' });
     }
     if (p === '/api/assets' && req.method === 'POST') {
       const type = contentType(req);

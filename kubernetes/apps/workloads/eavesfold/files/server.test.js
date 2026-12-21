@@ -113,3 +113,28 @@ test('with import on, it still needs the app header and JSON', async () => {
     assert.deepEqual(await all(on), { 'items/b': { y: 2 } });
   } finally { await on.stop(); }
 });
+
+test('the page gets the manifest, icon and push client; the app files stay unchanged', async () => {
+  const r = await req(srv, 'GET', '/');
+  assert.match(r.body, /<link rel="manifest" href="manifest.webmanifest">/);
+  assert.match(r.body, /<link rel="apple-touch-icon" href="icon-180.png">/);
+  assert.match(r.body, /<script src="claude-shim.js"><\/script>\n<script src="push-client.js"><\/script>\n<script src="core.js"><\/script>/);
+  assert.equal((await req(srv, 'GET', '/manifest.webmanifest')).headers['content-type'], 'application/manifest+json');
+  assert.equal((await req(srv, 'GET', '/sw.js')).status, 200);
+});
+
+test('push: a public key is offered, and only real push subscriptions are stored', async () => {
+  const k = JSON.parse((await req(srv, 'GET', '/api/push/key')).body).key;
+  assert.equal(Buffer.from(k, 'base64url').length, 65);
+  const ecdh = require('node:crypto').createECDH('prime256v1'); ecdh.generateKeys();
+  const keys = { p256dh: ecdh.getPublicKey().toString('base64url'), auth: require('node:crypto').randomBytes(16).toString('base64url') };
+  const sub = (endpoint, h = JSON_WRITE) => req(srv, 'POST', '/api/push/subscribe', { headers: h, body: JSON.stringify({ subscription: { endpoint, keys }, person: 'mag' }) });
+  assert.equal((await sub('https://web.push.apple.com/abc', { 'Content-Type': 'application/json' })).status, 403);
+  assert.equal((await sub('https://evil.example/abc')).status, 400);
+  assert.equal((await sub('https://web.push.apple.com/abc')).status, 200);
+  const st = JSON.parse((await req(srv, 'POST', '/api/push/status', { headers: JSON_WRITE, body: '{"endpoint":"https://web.push.apple.com/abc"}' })).body);
+  assert.deepEqual(st, { subscribed: true, person: 'mag', prefs: { reminders: true, changes: true } });
+  assert.equal((await req(srv, 'POST', '/api/push/unsubscribe', { headers: JSON_WRITE, body: '{"endpoint":"https://web.push.apple.com/abc"}' })).status, 200);
+  assert.equal(JSON.parse((await req(srv, 'POST', '/api/push/status', { headers: JSON_WRITE, body: '{"endpoint":"https://web.push.apple.com/abc"}' })).body).subscribed, false);
+  assert.ok(fs.existsSync(path.join(srv.data, 'vapid.json')), 'VAPID keys live on the data volume');
+});

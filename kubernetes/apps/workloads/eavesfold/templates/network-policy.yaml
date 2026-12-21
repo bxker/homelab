@@ -1,6 +1,6 @@
 # Only the Tailscale proxies (namespace tailscale) and the home LAN (eavesfold-lan,
 # 192.168.1.202) may connect; nothing else in the cluster can.
-# The app makes no outbound connections; the browser loads Google Fonts itself.
+# Out: only DNS and https to the internet, for web push (eavesfold-egress below).
 # kube-router (k3s's NetworkPolicy controller) still lets the pod's own node through
 # (kubelet probes), and kubectl exec/port-forward are not filtered.
 apiVersion: networking.k8s.io/v1
@@ -46,3 +46,41 @@ spec:
     - ports:
         - protocol: TCP
           port: 8080
+---
+# Out: DNS, and https to the internet for web push (Apple's, Google's and Mozilla's
+# push services; push.js only sends to those). Nothing on the LAN or in the cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: eavesfold-egress
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app: eavesfold
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns   # k3s CoreDNS
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8        # pods (10.42/16) and services (10.43/16)
+              - 172.16.0.0/12
+              - 192.168.0.0/16    # LAN: nodes, Proxmox, router
+              - 100.64.0.0/10     # Tailscale
+              - 169.254.0.0/16    # link-local, cloud metadata
+      ports:
+        - protocol: TCP
+          port: 443
