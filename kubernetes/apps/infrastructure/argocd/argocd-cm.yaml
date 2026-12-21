@@ -5,6 +5,9 @@ kind: ConfigMap
 metadata:
   name: argocd-cm
 data:
+  # TEMPORARY: lets the UI be viewed without logging in, read-only (role:readonly in
+  # argocd-rbac-cm.yaml). Added to debug Eavesfold from a phone; remove both afterwards.
+  users.anonymous.enabled: "true"
   resource.customizations.ignoreDifferences.apps_Deployment: |
     jsonPointers:
     - /status/terminatingReplicas
