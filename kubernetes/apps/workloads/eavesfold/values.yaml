@@ -1,6 +1,8 @@
 eavesfold:
-  # Tailnet name: http://eavesfold (MagicDNS) or http://eavesfold.<tailnet>.ts.net
+  # Tailnet name: https://eavesfold.<tailnet>.ts.net (Tailscale Ingress, see templates)
   hostname: eavesfold
+  # Reminders and the 8am summary use this zone (IANA name)
+  timeZone: America/Monterrey
   # Fixed ClusterIP advertised by the subnet router (keep equal to the /32 in
   # infrastructure/tailscale/templates/connector.yaml): http://10.43.0.80 on the tailnet
   subnetIP: 10.43.0.80

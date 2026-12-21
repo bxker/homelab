@@ -6,7 +6,11 @@ metadata:
   name: eavesfold-files
   namespace: {{ .Release.Namespace }}
 data:
-{{ (.Files.Glob "files/*").AsConfig | indent 2 }}
+{{ (.Files.Glob "files/*.{html,css,js,webmanifest}").AsConfig | indent 2 }}
+binaryData:
+{{- range $path, $_ := .Files.Glob "files/*.png" }}
+  {{ base $path }}: {{ $.Files.Get $path | b64enc }}
+{{- end }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -43,7 +47,7 @@ spec:
         app: eavesfold
       annotations:
         # Restart when the app files change.
-        checksum/files: {{ (.Files.Glob "files/*").AsConfig | sha256sum }}
+        checksum/files: {{ (.Files.Glob "files/*").AsSecrets | sha256sum }}
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -69,6 +73,9 @@ spec:
             # Host names server.js answers to (IP addresses and <name>.<tailnet>.ts.net always work).
             - name: EAVESFOLD_HOSTS
               value: {{ .Values.eavesfold.hostname | quote }}
+            # Reminders go out in the household's time zone (push.js).
+            - name: TZ
+              value: {{ .Values.eavesfold.timeZone | quote }}
             - name: EAVESFOLD_IMPORT
               value: {{ ternary "1" "0" .Values.eavesfold.importEnabled | quote }}
           ports:
@@ -107,19 +114,7 @@ kind: Service
 metadata:
   name: eavesfold
   namespace: {{ .Release.Namespace }}
-  labels:
-    # Same ProxyClass as the subnet router: forces nftables so the proxy's
-    # forwarding rules actually get installed on k3s.
-    tailscale.com/proxy-class: homelab-proxy
-  annotations:
-    # The Tailscale operator puts this on the tailnet as http://{{ .Values.eavesfold.hostname }}.
-    # Not on the LAN: no LoadBalancer, no Ingress. Anyone on the tailnet can open it (no login).
-    tailscale.com/expose: "true"
-    tailscale.com/hostname: {{ .Values.eavesfold.hostname | quote }}
-    # The tag the subnet router (templates/connector.yaml in tailscale) already gets.
-    # Without it the proxy gets the operator's default tag:k8s, which this tailnet's
-    # policy doesn't allow, so the device never joins.
-    tailscale.com/tags: "tag:k8s-operator"
+  # On the tailnet through the Ingress below (https), not tailscale.com/expose.
 spec:
   type: ClusterIP
   selector:
@@ -168,3 +163,32 @@ spec:
     - name: http
       port: 80
       targetPort: http
+---
+# The tailnet address, over https: https://{{ .Values.eavesfold.hostname }}.<tailnet>.ts.net,
+# with a certificate Tailscale issues (needs MagicDNS and "HTTPS Certificates" on in the
+# admin console, DNS page). https is what lets iPhones install the app on the Home
+# Screen with notifications. Anyone on the tailnet can open it (no login).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: eavesfold
+  namespace: {{ .Release.Namespace }}
+  labels:
+    # Same ProxyClass as the subnet router: forces nftables so the proxy's
+    # forwarding rules actually get installed on k3s.
+    tailscale.com/proxy-class: homelab-proxy
+  annotations:
+    # The tag the subnet router (templates/connector.yaml in tailscale) already gets.
+    # Without it the proxy gets the operator's default tag:k8s, which this tailnet's
+    # policy doesn't allow, so the device never joins.
+    tailscale.com/tags: "tag:k8s-operator"
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: eavesfold
+      port:
+        name: http
+  tls:
+    - hosts:
+        - {{ .Values.eavesfold.hostname | quote }}

@@ -65,7 +65,12 @@ function act(a, el) {
   case 'close': closeSheet(); break;
   case 'open-rec': openRec(id); break;
   case 'edit-rec': { const r = R.get(id); if (r) ({ project: sheetProject, trip: sheetTrip }[r.type] || (() => {}))(id); break; }
-  case 'claim': claim(id); logAct('claimed', { id: 'home', type: 'home', title: pName(id) }); toast('Hi ' + pName(id) + '! Your changes are now credited to you.'); break;
+  case 'claim': claim(id); logAct('claimed', { id: 'home', type: 'home', title: pName(id) }); toast('Hi ' + pName(id) + '! Your changes are now credited to you.'); if (window.EF_PUSH) EF_PUSH.refresh(); break;
+  case 'push-on': EF_PUSH.on(); break;
+  case 'push-off': EF_PUSH.off(); break;
+  case 'push-test': EF_PUSH.test(); break;
+  case 'push-pref': EF_PUSH.pref(id); break;
+  case 'push-refresh': EF_PUSH.refresh(); break;
   /* capture */
   case 'cap-kind': { U.cap.kind = id; const inp = el.closest('form').querySelector('input'); capPreview(inp); inp.focus(); break; }
   /* calendar */
