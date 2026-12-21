@@ -1,6 +1,9 @@
 eavesfold:
   # Tailnet name: http://eavesfold (MagicDNS) or http://eavesfold.<tailnet>.ts.net
   hostname: eavesfold
+  # Fixed ClusterIP advertised by the subnet router (keep equal to the /32 in
+  # infrastructure/tailscale/templates/connector.yaml): http://10.43.0.80 on the tailnet
+  subnetIP: 10.43.0.80
   # db.json (every list, task, goal, page, …) and uploaded photos
   storageClassName: longhorn
   size: 2Gi

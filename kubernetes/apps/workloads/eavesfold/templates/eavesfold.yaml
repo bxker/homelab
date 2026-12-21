@@ -123,3 +123,23 @@ spec:
     - name: http
       port: 80
       targetPort: http
+---
+# A second way in while the per-service Tailscale device isn't joining: a fixed
+# ClusterIP that the subnet router (tailscale/templates/connector.yaml) advertises
+# as a single /32, so tailnet devices open http://10.43.0.80 with no DNS.
+# 10.43.0.0-255 is the service range's static band, which automatic allocation avoids.
+# The NetworkPolicy already admits the router's pods (namespace tailscale).
+apiVersion: v1
+kind: Service
+metadata:
+  name: eavesfold-subnet
+  namespace: {{ .Release.Namespace }}
+spec:
+  type: ClusterIP
+  clusterIP: {{ .Values.eavesfold.subnetIP | quote }}
+  selector:
+    app: eavesfold
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
