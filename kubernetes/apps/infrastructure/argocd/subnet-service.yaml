@@ -1,0 +1,18 @@
+# ArgoCD's UI at a fixed ClusterIP that the Tailscale subnet router advertises as a
+# single /32 (infrastructure/tailscale/templates/connector.yaml), so a tailnet device
+# away from home can open http://10.43.0.81 without *.homelab.local DNS. ArgoCD keeps
+# its own login; argocd-server's upstream NetworkPolicy already allows ingress.
+# 10.43.0.0-255 is the service range's static band, which automatic allocation avoids.
+apiVersion: v1
+kind: Service
+metadata:
+  name: argocd-server-subnet
+spec:
+  type: ClusterIP
+  clusterIP: 10.43.0.81
+  selector:
+    app.kubernetes.io/name: argocd-server
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
