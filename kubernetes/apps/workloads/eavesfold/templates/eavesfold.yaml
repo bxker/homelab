@@ -102,11 +102,19 @@ kind: Service
 metadata:
   name: eavesfold
   namespace: {{ .Release.Namespace }}
+  labels:
+    # Same ProxyClass as the subnet router: forces nftables so the proxy's
+    # forwarding rules actually get installed on k3s.
+    tailscale.com/proxy-class: homelab-proxy
   annotations:
     # The Tailscale operator puts this on the tailnet as http://{{ .Values.eavesfold.hostname }}.
     # Not on the LAN: no LoadBalancer, no Ingress. Anyone on the tailnet can open it (no login).
     tailscale.com/expose: "true"
     tailscale.com/hostname: {{ .Values.eavesfold.hostname | quote }}
+    # The tag the subnet router (templates/connector.yaml in tailscale) already gets.
+    # Without it the proxy gets the operator's default tag:k8s, which this tailnet's
+    # policy doesn't allow, so the device never joins.
+    tailscale.com/tags: "tag:k8s-operator"
 spec:
   type: ClusterIP
   selector:
