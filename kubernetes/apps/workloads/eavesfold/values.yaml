@@ -1,0 +1,12 @@
+eavesfold:
+  # Tailnet name: http://eavesfold (MagicDNS) or http://eavesfold.<tailnet>.ts.net
+  hostname: eavesfold
+  # db.json (every list, task, goal, page, …) and uploaded photos
+  storageClassName: longhorn
+  size: 2Gi
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
