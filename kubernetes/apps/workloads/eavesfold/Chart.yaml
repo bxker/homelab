@@ -1,7 +1,7 @@
 apiVersion: v2
 name: eavesfold
 version: 1.0.0
-description: Eavesfold Home, a shared household organizer, served on the tailnet only
+description: Eavesfold Home, a shared household organizer, served on the tailnet and the home LAN
 # No upstream chart: plain manifests in templates/. The app is static files plus a
 # dependency-free Node server (files/server.js) run on the official node image, so
 # there is no image to build. files/ ships to the pod as a ConfigMap.

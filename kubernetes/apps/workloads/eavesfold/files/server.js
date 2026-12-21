@@ -1,9 +1,14 @@
 // Eavesfold Home server: static files, a JSON document store on the volume,
 // live updates over Server-Sent Events, and photo uploads. No dependencies.
-// Reached only through the Tailscale proxy (see templates/network-policy.yaml), so no login.
+// No login: reached on the tailnet and the home LAN (see templates/network-policy.yaml).
+// Since any web page a household member opens could send requests here, the server
+// accepts only Host names it was given (or IP addresses), against DNS rebinding, and
+// writes only with the X-Eavesfold header, which a cross-site page can't send
+// without a CORS preflight that this server never approves.
 'use strict';
 const http = require('node:http');
 const fs = require('node:fs');
+const net = require('node:net');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
@@ -17,6 +22,10 @@ const MAX_STORE = 50 * 1024 * 1024;
 const MAX_ASSET = 15 * 1024 * 1024;
 const SEG = /^[A-Za-z0-9_\-.~:@+]{1,200}$/;
 const IMG = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif' };
+// Names the app is served under (EAVESFOLD_HOSTS, comma-separated); <name>.<tailnet>.ts.net
+// and IP literals are accepted too. A rebinding attack always arrives with its own name.
+const HOSTS = new Set(['localhost', ...String(process.env.EAVESFOLD_HOSTS || '').split(',').map(h => h.trim().toLowerCase()).filter(Boolean)]);
+const IMPORT = process.env.EAVESFOLD_IMPORT === '1';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 
 fs.mkdirSync(ASSETS, { recursive: true });
@@ -36,6 +45,14 @@ function persist() {
 }
 function flushSync() { if (!saveTimer) return; clearTimeout(saveTimer); fs.writeFileSync(STORE + '.tmp', JSON.stringify({ v: 1, savedAt: new Date().toISOString(), docs })); fs.renameSync(STORE + '.tmp', STORE); }
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { flushSync(); } catch (e) { console.error(e); } process.exit(0); });
+function hostOk(header) {
+  const h = String(header || '').toLowerCase();
+  const name = h.startsWith('[') ? h.slice(1, h.indexOf(']')) : h.replace(/:\d+$/, '');
+  if (HOSTS.has(name) || net.isIP(name)) return true;
+  const m = /^([a-z0-9-]+)\.[a-z0-9-]+\.ts\.net$/.exec(name);
+  return !!m && HOSTS.has(m[1]);
+}
+const contentType = req => String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
 const validDoc = p => { const s = String(p || '').split('/'); return s.length >= 2 && s.length <= 16 && s.length % 2 === 0 && s.every(x => SEG.test(x) && x !== '.' && x !== '..'); };
 
 /* ---------- live updates ---------- */
@@ -75,6 +92,8 @@ const server = http.createServer(async (req, res) => {
   if (p !== '/healthz') console.log(new Date().toISOString(), req.socket.remoteAddress, req.method, req.headers.host, req.url);
   try {
     if (p === '/healthz') return send(res, 200, 'ok', 'text/plain');
+    if (!hostOk(req.headers.host)) { console.warn('refused Host', req.headers.host); return send(res, 421, 'Unknown host', 'text/plain'); }
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers['x-eavesfold'] !== '1') return send(res, 403, { code: 'permission_denied', message: 'missing X-Eavesfold header' });
     if (p === '/api/db/all' && req.method === 'GET') return send(res, 200, { docs: Object.fromEntries(Object.entries(docs).map(([k, v]) => [k, v.data])) });
     if (p === '/api/db/events' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
@@ -84,6 +103,7 @@ const server = http.createServer(async (req, res) => {
       const dp = u.searchParams.get('path');
       if (!validDoc(dp)) return send(res, 400, { code: 'invalid_argument', message: 'bad document path' });
       if (req.method === 'PUT') {
+        if (contentType(req) !== 'application/json') return send(res, 415, { code: 'invalid_argument', message: 'body must be application/json' });
         const raw = await readBody(req, MAX_DOC + 1024); let data;
         try { data = JSON.parse(raw.toString('utf8')); } catch (e) { return send(res, 400, { code: 'invalid_argument', message: 'body is not JSON' }); }
         if (!data || typeof data !== 'object' || Array.isArray(data)) return send(res, 400, { code: 'invalid_argument', message: 'body must be an object' });
@@ -98,7 +118,10 @@ const server = http.createServer(async (req, res) => {
       return send(res, 405, { code: 'invalid_argument', message: 'method' });
     }
     // One-time move of existing data: only into an empty store, unless ?replace=1.
+    // Off unless EAVESFOLD_IMPORT=1 (values.yaml eavesfold.importEnabled).
     if (p === '/api/db/import' && req.method === 'POST') {
+      if (!IMPORT) return send(res, 404, { code: 'not_found', message: 'import is off (eavesfold.importEnabled)' });
+      if (contentType(req) !== 'application/json') return send(res, 415, { code: 'invalid_argument', message: 'body must be application/json' });
       const raw = await readBody(req, MAX_STORE); let j;
       try { j = JSON.parse(raw.toString('utf8')); } catch (e) { return send(res, 400, { code: 'invalid_argument', message: 'not JSON' }); }
       if (Object.keys(docs).length && u.searchParams.get('replace') !== '1') return send(res, 409, { code: 'invalid_argument', message: 'store is not empty; add ?replace=1 to overwrite' });
@@ -110,7 +133,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true, imported: Object.keys(docs).length });
     }
     if (p === '/api/assets' && req.method === 'POST') {
-      const type = String(req.headers['content-type'] || '').split(';')[0].trim();
+      const type = contentType(req);
       if (!IMG[type]) return send(res, 415, { code: 'unsupported_type', message: 'Only JPEG, PNG, WebP or GIF photos' });
       const buf = await readBody(req, MAX_ASSET);
       if (!buf.length) return send(res, 400, { code: 'invalid_request', message: 'empty' });
