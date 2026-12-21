@@ -33,10 +33,9 @@
       "groupName": "signal-adapter python image"
     },
     {
-      "description": "Eavesfold node image and the CI image its tests run in: one PR, same tag",
-      "matchDepNames": ["node"],
-      "matchFileNames": [".github/workflows/validate.yml", "kubernetes/apps/workloads/eavesfold/templates/eavesfold.yaml"],
-      "groupName": "eavesfold node image"
+      "description": "Pino is ours and tested in its own repo: propose new versions right away",
+      "matchPackageNames": ["ghcr.io/bxker/pino"],
+      "minimumReleaseAge": null
     }
   ],
   "customManagers": [
@@ -54,13 +53,6 @@
       "description": "python image the Signal adapter tests run in (docker run in validate.yml)",
       "managerFilePatterns": ["/^\\.github/workflows/validate\\.yml$/"],
       "matchStrings": ["\\s(?<depName>python):(?<currentValue>\\d+\\.\\d+\\.\\d+-slim-[a-z]+)\\s"],
-      "datasourceTemplate": "docker"
-    },
-    {
-      "customType": "regex",
-      "description": "node image the Eavesfold server tests run in (docker run in validate.yml)",
-      "managerFilePatterns": ["/^\\.github/workflows/validate\\.yml$/"],
-      "matchStrings": ["\\s(?<depName>node):(?<currentValue>\\d+\\.\\d+\\.\\d+-alpine[0-9.]+)\\s"],
       "datasourceTemplate": "docker"
     }
   ]

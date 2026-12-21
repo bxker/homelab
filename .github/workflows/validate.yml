@@ -139,15 +139,14 @@ jobs:
             python:3.14.8-slim-trixie \
             python3 -I -W error -m unittest discover -s /src -v
 
-      # Eavesfold server tests, in the image the app runs. Keep the tag identical to
-      # kubernetes/apps/workloads/eavesfold/templates/eavesfold.yaml.
-      - name: Eavesfold server tests
+      # The app is tested in its own repo. This checks that the pinned version exists and
+      # downloads without a login, as the cluster does it, and that it starts.
+      - name: Pino image downloads and starts
         if: ${{ !cancelled() }}
         run: |
-          docker run --rm --user node \
-            -v "$PWD/kubernetes/apps/workloads/eavesfold/files:/src:ro" -w /src \
-            node:24.24.0-alpine3.25 \
-            node --test
+          image=$(grep -oE 'ghcr\.io/bxker/pino:[0-9.]+' kubernetes/apps/workloads/eavesfold/templates/eavesfold.yaml)
+          docker run -d --name pino --read-only --cap-drop ALL --tmpfs /data:uid=1000 -p 8080:8080 "$image"
+          curl -fsS --retry 15 --retry-delay 1 --retry-all-errors localhost:8080/healthz
 
   secrets:
     runs-on: ubuntu-latest

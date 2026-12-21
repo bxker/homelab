@@ -1,17 +1,6 @@
-# Eavesfold Home: files/ (the app + server.js) mounted read-only from a ConfigMap,
-# data on a Longhorn volume, exposed only on the tailnet by the Tailscale operator.
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: eavesfold-files
-  namespace: {{ .Release.Namespace }}
-data:
-{{ (.Files.Glob "files/*.{html,css,js,webmanifest}").AsConfig | indent 2 }}
-binaryData:
-{{- range $path, $_ := .Files.Glob "files/*.png" }}
-  {{ base $path }}: {{ $.Files.Get $path | b64enc }}
-{{- end }}
----
+# Pino (formerly Eavesfold Home): the image built in github.com/bxker/pino, data on a
+# Longhorn volume. Resource names stay "eavesfold": renaming would move the volume and
+# the tailnet address.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -45,9 +34,6 @@ spec:
     metadata:
       labels:
         app: eavesfold
-      annotations:
-        # Restart when the app files change.
-        checksum/files: {{ (.Files.Glob "files/*").AsSecrets | sha256sum }}
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -61,22 +47,20 @@ spec:
           type: RuntimeDefault
       containers:
         - name: eavesfold
-          image: node:24.24.0-alpine3.25
-          command: ["node", "/app/server.js"]
+          # Renovate proposes new versions; each push to bxker/pino's main makes one.
+          image: ghcr.io/bxker/pino:1.0.1
           env:
-            - name: APP_DIR
-              value: /app
             - name: DATA_DIR
               value: /data
             - name: PORT
               value: "8080"
             # Host names server.js answers to (IP addresses and <name>.<tailnet>.ts.net always work).
-            - name: EAVESFOLD_HOSTS
+            - name: PINO_HOSTS
               value: {{ .Values.eavesfold.hostname | quote }}
             # Reminders go out in the household's time zone (push.js).
             - name: TZ
               value: {{ .Values.eavesfold.timeZone | quote }}
-            - name: EAVESFOLD_IMPORT
+            - name: PINO_IMPORT
               value: {{ ternary "1" "0" .Values.eavesfold.importEnabled | quote }}
           ports:
             - name: http
@@ -94,17 +78,11 @@ spec:
             periodSeconds: 30
             failureThreshold: 4
           volumeMounts:
-            - name: files
-              mountPath: /app
-              readOnly: true
             - name: data
               mountPath: /data
           resources:
             {{- toYaml .Values.eavesfold.resources | nindent 12 }}
       volumes:
-        - name: files
-          configMap:
-            name: eavesfold-files
         - name: data
           persistentVolumeClaim:
             claimName: eavesfold-data

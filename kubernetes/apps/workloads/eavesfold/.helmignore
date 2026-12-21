@@ -1,2 +1,0 @@
-# files/* ships as the eavesfold-files ConfigMap (.Files.Glob); keep tests out of it.
-*.test.js

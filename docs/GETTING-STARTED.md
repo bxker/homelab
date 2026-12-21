@@ -519,7 +519,7 @@ delete them by hand to wipe the keys and the agent's memory.
 | .200–.209       | MetalLB `homelab-static`: pinned only, never auto-assigned |
 | 192.168.1.200   | Traefik (all `*.homelab.local` Ingresses) |
 | 192.168.1.201   | AdGuard Home DNS (2 replicas): set as the router's DHCP DNS server, with a secondary outside the cluster |
-| 192.168.1.202   | Eavesfold Home (`http://`), no login: home LAN and tailnet via the subnet router |
+| 192.168.1.202   | Pino (`http://`), no login: home LAN and tailnet via the subnet router |
 | 192.168.1.204   | ArgoCD UI (`http://`, own login), for when `*.homelab.local` doesn't resolve (away from home) |
 | .210–.250       | MetalLB `homelab-pool`: any other LoadBalancer |
 
