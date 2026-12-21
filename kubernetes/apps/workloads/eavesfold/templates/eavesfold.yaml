@@ -1,0 +1,117 @@
+# Eavesfold Home: files/ (the app + server.js) mounted read-only from a ConfigMap,
+# data on a Longhorn volume, exposed only on the tailnet by the Tailscale operator.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: eavesfold-files
+  namespace: {{ .Release.Namespace }}
+data:
+{{ (.Files.Glob "files/*").AsConfig | indent 2 }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: eavesfold-data
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    # All of the household's data: never pruned or deleted with the app
+    # (Longhorn reclaim is Delete).
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: {{ .Values.eavesfold.storageClassName | quote }}
+  resources:
+    requests:
+      storage: {{ .Values.eavesfold.size | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eavesfold
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  # One writer: the store is a single JSON file on an RWO volume.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: eavesfold
+  template:
+    metadata:
+      labels:
+        app: eavesfold
+      annotations:
+        # Restart when the app files change.
+        checksum/files: {{ (.Files.Glob "files/*").AsConfig | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000    # the image's "node" user
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: eavesfold
+          image: node:24.24.0-alpine3.25
+          command: ["node", "/app/server.js"]
+          env:
+            - name: APP_DIR
+              value: /app
+            - name: DATA_DIR
+              value: /data
+            - name: PORT
+              value: "8080"
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 30
+            failureThreshold: 4
+          volumeMounts:
+            - name: files
+              mountPath: /app
+              readOnly: true
+            - name: data
+              mountPath: /data
+          resources:
+            {{- toYaml .Values.eavesfold.resources | nindent 12 }}
+      volumes:
+        - name: files
+          configMap:
+            name: eavesfold-files
+        - name: data
+          persistentVolumeClaim:
+            claimName: eavesfold-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: eavesfold
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    # The Tailscale operator puts this on the tailnet as http://{{ .Values.eavesfold.hostname }}.
+    # Not on the LAN: no LoadBalancer, no Ingress. Anyone on the tailnet can open it (no login).
+    tailscale.com/expose: "true"
+    tailscale.com/hostname: {{ .Values.eavesfold.hostname | quote }}
+spec:
+  type: ClusterIP
+  selector:
+    app: eavesfold
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

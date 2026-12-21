@@ -1,0 +1,32 @@
+# Only the Tailscale operator's proxy (namespace tailscale) may connect, so the app is
+# reachable from the tailnet and from nothing else in the cluster or on the LAN.
+# The app makes no outbound connections; the browser loads Google Fonts itself.
+# kube-router (k3s's NetworkPolicy controller) still lets the pod's own node through
+# (kubelet probes), and kubectl exec/port-forward are not filtered.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: eavesfold-from-tailscale
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app: eavesfold
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tailscale
+      ports:
+        - protocol: TCP
+          port: 8080
