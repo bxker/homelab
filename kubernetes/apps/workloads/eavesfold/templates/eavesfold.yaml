@@ -1,6 +1,5 @@
 # Pino (formerly Eavesfold Home): the image built in github.com/bxker/pino, data on a
-# Longhorn volume. Resource names stay "eavesfold": renaming would move the volume and
-# the tailnet address.
+# Longhorn volume. Resource names stay "eavesfold": renaming would move the volume.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -56,7 +55,7 @@ spec:
               value: "8080"
             # Host names Pino answers to (IP addresses and <name>.<tailnet>.ts.net always work).
             - name: PINO_HOSTS
-              value: {{ .Values.eavesfold.hostname | quote }}
+              value: {{ join "," .Values.eavesfold.hostnames | quote }}
             # Reminders go out in the household's time zone.
             - name: TZ
               value: {{ .Values.eavesfold.timeZone | quote }}
@@ -141,16 +140,19 @@ spec:
     - name: http
       port: 80
       targetPort: http
+{{- range .Values.eavesfold.hostnames }}
 ---
-# The tailnet address, over https: https://{{ .Values.eavesfold.hostname }}.<tailnet>.ts.net,
+# The tailnet address, over https: https://{{ . }}.<tailnet>.ts.net,
 # with a certificate Tailscale issues (needs MagicDNS and "HTTPS Certificates" on in the
 # admin console, DNS page). https is what lets iPhones install the app on the Home
 # Screen with notifications. Anyone on the tailnet can open it (no login).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: eavesfold
-  namespace: {{ .Release.Namespace }}
+  # Named after the address: the operator doesn't reliably rename an existing device,
+  # so a new address is a new Ingress.
+  name: {{ . }}
+  namespace: {{ $.Release.Namespace }}
   labels:
     # Same ProxyClass as the subnet router: forces nftables so the proxy's
     # forwarding rules actually get installed on k3s.
@@ -169,4 +171,5 @@ spec:
         name: http
   tls:
     - hosts:
-        - {{ .Values.eavesfold.hostname | quote }}
+        - {{ . | quote }}
+{{- end }}
