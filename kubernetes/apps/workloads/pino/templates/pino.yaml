@@ -37,7 +37,7 @@ metadata:
   name: pino
   namespace: {{ .Release.Namespace }}
 spec:
-  replicas: 1
+  replicas: 0    # paused: its volumes never became ready, so Pino runs in ../eavesfold for now
   # One writer: the store is a single JSON file on an RWO volume.
   strategy:
     type: Recreate
