@@ -10,10 +10,8 @@ kind: PersistentVolumeClaim
 metadata:
   name: {{ $name }}
   namespace: {{ $.Release.Namespace }}
-  annotations:
-    # Holds the ChatGPT login / Signal linked-device keys: never pruned or deleted
-    # with the app (Longhorn reclaim is Delete).
-    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+  # No Prune=false,Delete=false any more: Hermes is being removed, and its volumes have to go
+  # with the app to give their space back.
 spec:
   accessModes: ["ReadWriteOnce"]
   storageClassName: {{ $vol.storageClassName | quote }}
@@ -28,7 +26,7 @@ metadata:
   name: hermes
   namespace: {{ .Release.Namespace }}
 spec:
-  replicas: 1
+  replicas: 0    # being removed
   # One writer per RWO volume; signal-cli also refuses a second instance per account.
   strategy:
     type: Recreate
