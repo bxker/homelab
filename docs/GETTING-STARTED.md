@@ -138,6 +138,7 @@ kubectl get svc -A --field-selector spec.type=LoadBalancer  # IPs from MetalLB (
 mise run argocd-password
 mise run argocd-ui
 # Open https://localhost:8080
+# Or, on any device with Tailscale on: https://argocd.<tailnet>.ts.net
 
 # Traefik is pinned to 192.168.1.200 (see IP Address Plan)
 kubectl get svc -n traefik

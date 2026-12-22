@@ -1,0 +1,24 @@
+# ArgoCD's UI on the tailnet, over https: https://argocd.<tailnet>.ts.net, with a
+# certificate Tailscale issues (like Pino's, workloads/pino/templates/ingress.yaml).
+# Here and not in the argocd app: that one is in wave 0, long before the operator, and an
+# Ingress without an address keeps its app Progressing, which would hold every later wave.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: argocd-tailnet
+  namespace: argocd    # an Ingress can only point to a Service in its own namespace
+  labels:
+    tailscale.com/proxy-class: homelab-proxy
+  annotations:
+    # The operator's default tag:k8s isn't allowed by this tailnet's policy.
+    tailscale.com/tags: "tag:k8s-operator"
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: argocd-server
+      port:
+        number: 80    # plain http inside the cluster (server.insecure)
+  tls:
+    - hosts:
+        - argocd
