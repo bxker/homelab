@@ -1,7 +1,4 @@
 apiVersion: v2
 name: eavesfold
 version: 1.0.0
-description: Pino (formerly Eavesfold Home), a shared household organizer, served on the tailnet and the home LAN
-# No upstream chart: plain manifests in templates/. The app, its tests and its image are
-# in github.com/bxker/pino.
-# Data (one JSON file + photos) lives on the eavesfold-data volume: back it up with Longhorn.
+description: The volumes Pino had under its first name, kept until the move to ../pino is checked
