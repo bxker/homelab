@@ -47,7 +47,7 @@ spec:
       containers:
         - name: eavesfold
           # Renovate proposes new versions; each push to bxker/pino's main makes one.
-          image: ghcr.io/bxker/pino:1.0.6
+          image: ghcr.io/bxker/pino:1.1.0
           env:
             - name: DATA_DIR
               value: /data
