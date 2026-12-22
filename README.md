@@ -87,7 +87,7 @@ homelab/
 │       │   └── ingress-auth/  ← shared login for admin UIs
 │       └── workloads/
 │           ├── seafile/
-│           ├── eavesfold/     ← Pino, until its move to pino/
+│           ├── eavesfold/     ← Pino's old volumes, until the move is checked
 │           └── pino/          ← Pino (github.com/bxker/pino)
 │
 ├── .github/
