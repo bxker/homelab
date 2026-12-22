@@ -88,7 +88,7 @@ homelab/
 │       └── workloads/
 │           ├── seafile/
 │           ├── eavesfold/     ← Pino's old volumes, until the move is checked
-│           ├── pino/          ← Vesta under its old name, until the move
+│           ├── pino/          ← Vesta's old volumes, until the move is checked
 │           └── vesta/         ← Vesta (github.com/bxker/vesta)
 │
 ├── .github/
