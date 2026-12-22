@@ -1,0 +1,83 @@
+# TEMPORARY: proves that Pino's new volumes can be mounted and written, before Pino moves to
+# them. Healthy in ArgoCD means both work; if not, the pod's events say why. Pino itself keeps
+# running in ../eavesfold. Goes away with the move: only one pod at a time should use them.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: volume-check
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: volume-check
+  template:
+    metadata:
+      labels:
+        app: volume-check
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000    # as Pino
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: volume-check
+          image: python:3.14.8-slim-trixie
+          command:
+            - python3
+            - -I
+            - -u
+            - -c
+            - |
+              import os, shutil, signal
+              signal.signal(signal.SIGTERM, lambda *a: os._exit(0))
+              for d in ("/data", "/backups"):
+                  p, sent = os.path.join(d, ".volume-check"), os.urandom(1 << 20)
+                  with open(p, "wb") as f:
+                      f.write(sent); f.flush(); os.fsync(f.fileno())
+                  with open(p, "rb") as f:
+                      assert f.read() == sent, d + " gave back something else"
+                  os.remove(p)
+                  print(d, "works,", shutil.disk_usage(d).free >> 20, "MiB free")
+              open("/tmp/ok", "w").close()
+              print("both volumes work")
+              signal.pause()
+          readinessProbe:
+            exec:
+              command: ["test", "-f", "/tmp/ok"]
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: backups
+              mountPath: /backups
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: pino-data
+        - name: backups
+          persistentVolumeClaim:
+            claimName: pino-backups
+        - name: tmp
+          emptyDir: {}
