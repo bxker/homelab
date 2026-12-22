@@ -48,16 +48,16 @@ spec:
       containers:
         - name: eavesfold
           # Renovate proposes new versions; each push to bxker/pino's main makes one.
-          image: ghcr.io/bxker/pino:1.0.2
+          image: ghcr.io/bxker/pino:1.0.4
           env:
             - name: DATA_DIR
               value: /data
             - name: PORT
               value: "8080"
-            # Host names server.js answers to (IP addresses and <name>.<tailnet>.ts.net always work).
+            # Host names Pino answers to (IP addresses and <name>.<tailnet>.ts.net always work).
             - name: PINO_HOSTS
               value: {{ .Values.eavesfold.hostname | quote }}
-            # Reminders go out in the household's time zone (push.js).
+            # Reminders go out in the household's time zone.
             - name: TZ
               value: {{ .Values.eavesfold.timeZone | quote }}
             - name: PINO_IMPORT

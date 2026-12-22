@@ -41,14 +41,14 @@ spec:
     # TEMPORARY (debugging): any source on 8080. The pod is Ready but requests over
     # both the tailnet and 192.168.1.202 hang, which looks like this policy dropping
     # them (cross-node kube-proxy rewrites the source to the node's flannel address,
-    # 10.42.x.0, which neither rule above matches). The request log in server.js
+    # 10.42.x.0, which neither rule above matches). The request log in the pod
     # shows the real source address; replace this rule with a matching one.
     - ports:
         - protocol: TCP
           port: 8080
 ---
 # Out: DNS, and https to the internet for web push (Apple's, Google's and Mozilla's
-# push services; push.js only sends to those). Nothing on the LAN or in the cluster.
+# push services; Pino only sends to those). Nothing on the LAN or in the cluster.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
