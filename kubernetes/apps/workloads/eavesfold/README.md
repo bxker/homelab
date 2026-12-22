@@ -2,9 +2,9 @@
 
 Shared household organizer. The code, tests, settings and image are in
 [bxker/pino](https://github.com/bxker/pino); this folder only deploys it. Resource names
-stay `eavesfold`, because renaming them would move the data volume and the address.
+stay `eavesfold`, because renaming them would move the data volume.
 
-- **Addresses:** `https://eavesfold.<tailnet>.ts.net` (Tailscale Ingress; needs MagicDNS and
+- **Addresses:** `https://pino.<tailnet>.ts.net` (Tailscale Ingress; needs MagicDNS and
   HTTPS Certificates on in the admin console's DNS page), `http://192.168.1.202` on the home
   LAN, and `http://10.43.0.80` through the subnet router.
 - **No login:** anyone on the tailnet or the home LAN can use it
