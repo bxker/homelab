@@ -16,6 +16,22 @@ spec:
     requests:
       storage: {{ .Values.eavesfold.size | quote }}
 ---
+# Pino's nightly backups, kept for 30 days. A volume of its own, so losing the data volume
+# doesn't lose them. Still the same cluster and disk: it doesn't replace off-host backups.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: eavesfold-backups
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: {{ .Values.eavesfold.storageClassName | quote }}
+  resources:
+    requests:
+      storage: {{ .Values.eavesfold.backupSize | quote }}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -47,7 +63,7 @@ spec:
       containers:
         - name: eavesfold
           # Renovate proposes new versions; each push to bxker/pino's main makes one.
-          image: ghcr.io/bxker/pino:1.1.0
+          image: ghcr.io/bxker/pino:1.2.0
           env:
             - name: DATA_DIR
               value: /data
@@ -59,6 +75,11 @@ spec:
             # Reminders go out in the household's time zone.
             - name: TZ
               value: {{ .Values.eavesfold.timeZone | quote }}
+            - name: PINO_BACKUP_DIR
+              value: /backups
+            # A backup to put back, once, at the next start (README). Empty: none.
+            - name: PINO_RESTORE
+              value: {{ .Values.eavesfold.restore | quote }}
           ports:
             - name: http
               containerPort: 8080
@@ -77,12 +98,17 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
+            - name: backups
+              mountPath: /backups
           resources:
             {{- toYaml .Values.eavesfold.resources | nindent 12 }}
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: eavesfold-data
+        - name: backups
+          persistentVolumeClaim:
+            claimName: eavesfold-backups
 ---
 apiVersion: v1
 kind: Service
