@@ -1,5 +1,5 @@
 # ArgoCD's UI on the tailnet, over https: https://argocd.<tailnet>.ts.net, with a
-# certificate Tailscale issues (like Pino's, workloads/pino/templates/ingress.yaml).
+# certificate Tailscale issues (like Vesta's, workloads/vesta/templates/ingress.yaml).
 # Here and not in the argocd app: that one is in wave 0, long before the operator, and an
 # Ingress without an address keeps its app Progressing, which would hold every later wave.
 apiVersion: networking.k8s.io/v1

@@ -1,6 +1,6 @@
 # TEMPORARY, with users.anonymous.enabled in argocd-cm.yaml: anyone who can reach the
 # UI (home network, tailnet) can view apps, manifests and pod logs, but change nothing.
-# Secret values stay hidden. Remove both once Eavesfold is fixed.
+# Secret values stay hidden. Remove both with it.
 apiVersion: v1
 kind: ConfigMap
 metadata:
