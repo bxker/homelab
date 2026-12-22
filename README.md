@@ -20,7 +20,7 @@ Infrastructure-as-code managed homelab. Single mini PC today, multi-node tomorro
 │    Infrastructure   │   Workloads                           │
 │    ─────────────    │   ─────────                           │
 │    MetalLB          │   Seafile                             │
-│    Traefik          │   Hermes Agent (Signal)               │
+│    Traefik          │   Pino (household app)                │
 │    cert-manager     │                                       │
 │    Longhorn         │                                       │
 │    AdGuard Home     │                                       │
@@ -87,7 +87,8 @@ homelab/
 │       │   └── ingress-auth/  ← shared login for admin UIs
 │       └── workloads/
 │           ├── seafile/
-│           └── hermes/        ← Hermes Agent + signal-cli sidecar
+│           ├── eavesfold/     ← Pino, until its move to pino/
+│           └── pino/          ← Pino (github.com/bxker/pino)
 │
 ├── .github/
 │   └── workflows/
