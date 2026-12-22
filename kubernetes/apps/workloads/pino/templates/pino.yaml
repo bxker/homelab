@@ -92,7 +92,7 @@ spec:
       containers:
         - name: pino
           # Renovate proposes new versions; each push to bxker/pino's main makes one.
-          image: ghcr.io/bxker/pino:1.2.1
+          image: ghcr.io/bxker/pino:1.3.0
           env:
             - name: DATA_DIR
               value: /data
