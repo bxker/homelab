@@ -1,6 +1,6 @@
 # Pino runs here again, on its first volumes: the new ones for ../pino never became ready
-# (Longhorn: "not ready for workloads"). The address comes back separately, once the device of
-# the new app is gone from the tailnet.
+# (Longhorn: "not ready for workloads"). The address (ingress.yaml) came back separately, after the device of
+# the new app had left the tailnet.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
