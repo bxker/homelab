@@ -13,6 +13,11 @@ eavesfold:
   # db.json (every list, task, goal, page, …) and uploaded photos
   storageClassName: longhorn
   size: 2Gi
+  # Nightly backups (30 days) and one copy of each photo
+  backupSize: 2Gi
+  # Put a backup back: its name without "pino-" and ".tar.gz", such as "2027-01-04".
+  # Restores once; set it back to "" afterwards (README, Backups).
+  restore: ""
   resources:
     requests:
       cpu: 20m

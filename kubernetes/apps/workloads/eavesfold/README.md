@@ -12,7 +12,13 @@ stay `eavesfold`, because renaming them would move the data volume.
   There is no password reset by email, only each person's recovery code.
 - **Data:** `/data` on the `eavesfold-data` Longhorn volume, which ArgoCD never prunes or
   deletes. It holds accounts, every household's documents and photos, and the notification
-  keys. Back it up with a Longhorn
-  recurring snapshot or backup, and never commit it: this repo is public.
+  keys. Never commit it: this repo is public.
+- **Backups:** Pino writes one to the `eavesfold-backups` volume every night at 3:00 and one before
+  each update, and keeps them for 30 days. Family & settings shows when the last one was made. To go
+  back to one, set `restore` in `values.yaml` to its name without `pino-` and `.tar.gz`
+  (`2027-01-04`), and merge. Pino backs up the current data first and restores only once. Then set
+  it back to `""`. If there is no such backup, the pod's log lists the ones there are. Both volumes
+  are on the same Proxmox disk, so this doesn't replace the off-host VM backups
+  (docs/GETTING-STARTED.md, Step 8).
 - **Updates:** Renovate opens a PR for each new version. To go back, revert that PR.
 - **Import:** use Import a file in the app (Family & settings).
