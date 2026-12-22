@@ -144,7 +144,7 @@ jobs:
       - name: Pino image downloads and starts
         if: ${{ !cancelled() }}
         run: |
-          image=$(grep -oE 'ghcr\.io/bxker/pino:[0-9.]+' kubernetes/apps/workloads/eavesfold/templates/eavesfold.yaml)
+          image=$(grep -oE 'ghcr\.io/bxker/pino:[0-9.]+' kubernetes/apps/workloads/pino/templates/pino.yaml)
           docker run -d --name pino --read-only --cap-drop ALL --tmpfs /data:uid=1000 -p 8080:8080 "$image"
           curl -fsS --retry 15 --retry-delay 1 --retry-all-errors localhost:8080/healthz
 
