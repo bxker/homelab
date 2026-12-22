@@ -1,4 +1,5 @@
-# In: meant for the Tailscale proxies (namespace tailscale) only; see TEMPORARY below.
+# In: only the Tailscale proxies (namespace tailscale). Requests arrive with the proxy pod's own
+# address (seen in the request log), so this rule is enough.
 # Out: only DNS and https to the internet, for web push, and the copy from the old namespace.
 # kube-router (k3s's NetworkPolicy controller) still lets the pod's own node through
 # (kubelet probes), and kubectl exec/port-forward are not filtered.
@@ -27,12 +28,6 @@ spec:
             matchLabels:
               kubernetes.io/metadata.name: tailscale
       ports:
-        - protocol: TCP
-          port: 8080
-    # TEMPORARY: any source on 8080. With only the rule above, requests from the tailnet hung:
-    # they seem to arrive with a node's address instead of the proxy's. Signing in protects the
-    # data. Replace this once the pod's request log has shown the real source address.
-    - ports:
         - protocol: TCP
           port: 8080
 ---
