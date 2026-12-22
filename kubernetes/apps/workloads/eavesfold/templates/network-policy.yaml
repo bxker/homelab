@@ -1,4 +1,7 @@
-# Only the new Pino's pod may fetch the copy: it is all of the household's data. Nothing goes out.
+# In: meant for the Tailscale proxies (namespace tailscale) only; see TEMPORARY below.
+# Out: only DNS and https to the internet, for web push (eavesfold-egress below).
+# kube-router (k3s's NetworkPolicy controller) still lets the pod's own node through
+# (kubelet probes), and kubectl exec/port-forward are not filtered.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -11,7 +14,7 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: copy-to-pino
+  name: eavesfold-from-tailscale
   namespace: {{ .Release.Namespace }}
 spec:
   podSelector:
@@ -22,10 +25,53 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: pino
-          podSelector:
-            matchLabels:
-              app: pino
+              kubernetes.io/metadata.name: tailscale
       ports:
         - protocol: TCP
-          port: 8081
+          port: 8080
+    # TEMPORARY (debugging): any source on 8080. The pod is Ready but requests over
+    # the tailnet hang, which looks like this policy dropping
+    # them (cross-node kube-proxy rewrites the source to the node's flannel address,
+    # 10.42.x.0, which neither rule above matches). The request log in the pod
+    # shows the real source address; replace this rule with a matching one.
+    - ports:
+        - protocol: TCP
+          port: 8080
+---
+# Out: DNS, and https to the internet for web push (Apple's, Google's and Mozilla's
+# push services; Pino only sends to those). Nothing on the LAN or in the cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: eavesfold-egress
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app: eavesfold
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns   # k3s CoreDNS
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8        # pods (10.42/16) and services (10.43/16)
+              - 172.16.0.0/12
+              - 192.168.0.0/16    # LAN: nodes, Proxmox, router
+              - 100.64.0.0/10     # Tailscale
+              - 169.254.0.0/16    # link-local, cloud metadata
+      ports:
+        - protocol: TCP
+          port: 443

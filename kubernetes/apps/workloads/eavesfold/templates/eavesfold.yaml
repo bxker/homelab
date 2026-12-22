@@ -1,6 +1,6 @@
-# Pino moved to ../pino. What is left here: its old volumes, untouched, and a pod that copies them
-# to the new ones. The Deployment keeps its name and Recreate, so this pod can only start after
-# the old Pino has stopped and saved everything.
+# Pino runs here again, on its first volumes: the new ones for ../pino never became ready
+# (Longhorn: "not ready for workloads"). The address comes back separately, once the device of
+# the new app is gone from the tailnet.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -40,6 +40,7 @@ metadata:
   namespace: {{ .Release.Namespace }}
 spec:
   replicas: 1
+  # One writer: the store is a single JSON file on an RWO volume.
   strategy:
     type: Recreate
   selector:
@@ -54,50 +55,54 @@ spec:
       enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
-        runAsUser: 1000    # owns the files
+        runAsUser: 1000    # the image's "node" user
         runAsGroup: 1000
         fsGroup: 1000
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: copy-source
-          image: python:3.14.8-slim-trixie
-          command: ["python3", "-I", "/serve/serve.py"]
+        - name: eavesfold
+          # Renovate proposes new versions; each push to bxker/pino's main makes one.
+          image: ghcr.io/bxker/pino:1.2.1
           env:
+            - name: DATA_DIR
+              value: /data
             - name: PORT
-              value: "8081"
-            - name: PYTHONDONTWRITEBYTECODE
-              value: "1"
-          # Not "http" or 8080: the old Services, Ingresses and NetworkPolicy use those, and may
-          # outlive the old Pino by a moment. They must never lead here.
+              value: "8080"
+            # Host names Pino answers to (IP addresses and <name>.<tailnet>.ts.net always work).
+            - name: PINO_HOSTS
+              value: {{ join "," .Values.eavesfold.hostnames | quote }}
+            # Reminders go out in the household's time zone.
+            - name: TZ
+              value: {{ .Values.eavesfold.timeZone | quote }}
+            - name: PINO_BACKUP_DIR
+              value: /backups
+            # A backup to put back, once, at the next start (README). Empty: none.
+            - name: PINO_RESTORE
+              value: {{ .Values.eavesfold.restore | quote }}
           ports:
-            - name: copy
-              containerPort: 8081
+            - name: http
+              containerPort: 8080
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           readinessProbe:
-            httpGet: { path: /healthz, port: copy }
-            periodSeconds: 5
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 30
+            failureThreshold: 4
           volumeMounts:
             - name: data
-              mountPath: /old/data
-              readOnly: true
+              mountPath: /data
             - name: backups
-              mountPath: /old/backups
-              readOnly: true
-            - name: serve
-              mountPath: /serve
-              readOnly: true
+              mountPath: /backups
           resources:
-            requests:
-              cpu: 20m
-              memory: 64Mi
-            limits:
-              memory: 256Mi
+            {{- toYaml .Values.eavesfold.resources | nindent 12 }}
       volumes:
         - name: data
           persistentVolumeClaim:
@@ -105,30 +110,18 @@ spec:
         - name: backups
           persistentVolumeClaim:
             claimName: eavesfold-backups
-        - name: serve
-          configMap:
-            name: copy-source
 ---
-# Headless: the new pod connects to this pod itself, so the NetworkPolicy sees who it is.
 apiVersion: v1
 kind: Service
 metadata:
-  name: copy-source
+  name: eavesfold
   namespace: {{ .Release.Namespace }}
+  # On the tailnet through the Ingress below (https), not tailscale.com/expose.
 spec:
-  clusterIP: None
+  type: ClusterIP
   selector:
     app: eavesfold
   ports:
-    - name: copy
-      port: 8081
-      targetPort: copy
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: copy-source
-  namespace: {{ .Release.Namespace }}
-data:
-  serve.py: |
-    {{- .Files.Get "files/serve.py" | nindent 4 }}
+    - name: http
+      port: 80
+      targetPort: http
