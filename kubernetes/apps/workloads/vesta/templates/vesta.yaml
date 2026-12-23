@@ -1,0 +1,167 @@
+# Vesta: the image built in github.com/bxker/vesta, data and backups on Longhorn volumes.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vesta-data
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    # All of the household's data: never pruned or deleted with the app
+    # (Longhorn reclaim is Delete).
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: {{ .Values.vesta.storageClassName | quote }}
+  resources:
+    requests:
+      storage: {{ .Values.vesta.size | quote }}
+---
+# Vesta's nightly backups, kept for 30 days. A volume of its own, so losing the data volume
+# doesn't lose them. Still the same cluster and disk: it doesn't replace off-host backups.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vesta-backups
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: {{ .Values.vesta.storageClassName | quote }}
+  resources:
+    requests:
+      storage: {{ .Values.vesta.backupSize | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vesta
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  # One writer: the store is a single JSON file on an RWO volume.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vesta
+  template:
+    metadata:
+      labels:
+        app: vesta
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000    # the image's user
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      # Until the move from "pino" is done: copies the old volumes when these are empty, and
+      # keeps Vesta from starting without its data. See files/fetch.py.
+      initContainers:
+        - name: fetch-old-data
+          image: python:3.14.8-slim-trixie
+          command: ["python3", "-I", "/fetch/fetch.py"]
+          env:
+            - name: SOURCE
+              value: http://copy-source.pino.svc.cluster.local:8081/copy
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: backups
+              mountPath: /backups
+            - name: fetch
+              mountPath: /fetch
+              readOnly: true
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+      containers:
+        - name: vesta
+          # Renovate proposes new versions; each push to bxker/vesta's main makes one.
+          image: ghcr.io/bxker/vesta:2.0.0
+          env:
+            - name: DATA_DIR
+              value: /data
+            - name: PORT
+              value: "8080"
+            # Host names Vesta answers to (IP addresses and <name>.<tailnet>.ts.net always work).
+            - name: VESTA_HOSTS
+              value: {{ join "," .Values.vesta.hostnames | quote }}
+            # Reminders go out in the household's time zone.
+            - name: TZ
+              value: {{ .Values.vesta.timeZone | quote }}
+            - name: VESTA_BACKUP_DIR
+              value: /backups
+            # A backup to put back, once, at the next start (README). Empty: none.
+            - name: VESTA_RESTORE
+              value: {{ .Values.vesta.restore | quote }}
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 30
+            failureThreshold: 4
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: backups
+              mountPath: /backups
+          resources:
+            {{- toYaml .Values.vesta.resources | nindent 12 }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: vesta-data
+        - name: backups
+          persistentVolumeClaim:
+            claimName: vesta-backups
+        - name: fetch
+          configMap:
+            name: fetch-old-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vesta
+  namespace: {{ .Release.Namespace }}
+  # On the tailnet through the Ingress below (https), not tailscale.com/expose.
+spec:
+  type: ClusterIP
+  selector:
+    app: vesta
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fetch-old-data
+  namespace: {{ .Release.Namespace }}
+data:
+  fetch.py: |
+    {{- .Files.Get "files/fetch.py" | nindent 4 }}

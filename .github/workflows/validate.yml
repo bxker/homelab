@@ -141,11 +141,11 @@ jobs:
 
       # The app is tested in its own repo. This checks that the pinned version exists and
       # downloads without a login, as the cluster does it, and that it starts.
-      - name: Pino image downloads and starts
+      - name: Vesta image downloads and starts
         if: ${{ !cancelled() }}
         run: |
-          image=$(grep -oE 'ghcr\.io/bxker/pino:[0-9.]+' kubernetes/apps/workloads/pino/templates/pino.yaml)
-          docker run -d --name pino --read-only --cap-drop ALL --tmpfs /data:uid=1000 -p 8080:8080 "$image"
+          image=$(grep -oE 'ghcr\.io/bxker/vesta:[0-9.]+' kubernetes/apps/workloads/vesta/templates/vesta.yaml)
+          docker run -d --name vesta --read-only --cap-drop ALL --tmpfs /data:uid=1000 -p 8080:8080 "$image"
           curl -fsS --retry 15 --retry-delay 1 --retry-all-errors localhost:8080/healthz
 
   secrets:

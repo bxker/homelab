@@ -1,0 +1,33 @@
+{{- range .Values.vesta.hostnames }}
+---
+# The tailnet address, over https: https://{{ . }}.<tailnet>.ts.net,
+# with a certificate Tailscale issues (needs MagicDNS and "HTTPS Certificates" on in the
+# admin console, DNS page). https is what lets iPhones install the app on the Home
+# Screen with notifications. Everyone signs in with their own account.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  # Named after the address: the operator doesn't reliably rename an existing device,
+  # so a new address is a new Ingress.
+  name: {{ . }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    # Same ProxyClass as the subnet router: forces nftables so the proxy's
+    # forwarding rules actually get installed on k3s.
+    tailscale.com/proxy-class: homelab-proxy
+  annotations:
+    # The tag the subnet router (templates/connector.yaml in tailscale) already gets.
+    # Without it the proxy gets the operator's default tag:k8s, which this tailnet's
+    # policy doesn't allow, so the device never joins.
+    tailscale.com/tags: "tag:k8s-operator"
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: vesta
+      port:
+        name: http
+  tls:
+    - hosts:
+        - {{ . | quote }}
+{{- end }}
