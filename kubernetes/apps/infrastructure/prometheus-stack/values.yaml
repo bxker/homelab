@@ -17,6 +17,27 @@ kube-prometheus-stack:
           hosts: ["grafana.homelab.local"]
       annotations:
         cert-manager.io/cluster-issuer: homelab-ca
+    # Sign in with GitHub through Dex (../sso). The domain is `domain` above. Only the owner gets
+    # in, by GitHub account number as in argocd/argocd-rbac-cm.yaml; the admin login stays.
+    grafana.ini:
+      server:
+        root_url: https://grafana.home.jacob.digital
+      auth.generic_oauth:
+        enabled: true
+        name: GitHub
+        client_id: grafana
+        scopes: openid profile email
+        use_pkce: true
+        auth_url: https://auth.home.jacob.digital/auth/github
+        # Dex's public address only works on the tailnet, so from the pod it's the Service.
+        token_url: http://dex.sso.svc.cluster.local:5556/token
+        api_url: http://dex.sso.svc.cluster.local:5556/userinfo
+        allow_assign_grafana_admin: true
+        role_attribute_path: sub == 'CggyMTIwODA4NhIGZ2l0aHVi' && 'GrafanaAdmin'
+        role_attribute_strict: true    # no role, no entry
+    envValueFrom:
+      GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET:
+        secretKeyRef: { name: grafana-client, key: secret }
     persistence:
       enabled: true
       size: 5Gi

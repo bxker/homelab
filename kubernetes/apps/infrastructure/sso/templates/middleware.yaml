@@ -1,12 +1,16 @@
 # Traefik asks oauth2-proxy before every request to a route with this. 202 lets it through;
 # any other answer (off to sign in, or refused) goes to the browser instead of the app.
+# The copy in traefik is for its dashboard: an IngressRoute can't use another namespace's.
+{{- range list .Release.Namespace "traefik" }}
+---
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
   name: admins
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ . }}
 spec:
   forwardAuth:
-    address: http://oauth2-proxy.{{ .Release.Namespace }}.svc.cluster.local:4180/
+    address: http://oauth2-proxy.{{ $.Release.Namespace }}.svc.cluster.local:4180/
     # Traefik says itself which page was asked for, rather than passing on what the browser claims.
     trustForwardHeader: false
+{{- end }}

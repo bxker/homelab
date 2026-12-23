@@ -45,6 +45,11 @@ data:
         secretEnv: ARGOCD_CLIENT_SECRET
         redirectURIs:
           - https://argocd.{{ .Values.domain }}/auth/callback
+      - id: grafana
+        name: Grafana
+        secretEnv: GRAFANA_CLIENT_SECRET
+        redirectURIs:
+          - https://grafana.{{ .Values.domain }}/login/generic_oauth
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -84,6 +89,9 @@ spec:
             - name: ARGOCD_CLIENT_SECRET
               valueFrom:
                 secretKeyRef: { name: argocd-client, key: secret }
+            - name: GRAFANA_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: grafana-client, key: secret }
           ports:
             - name: http
               containerPort: 5556

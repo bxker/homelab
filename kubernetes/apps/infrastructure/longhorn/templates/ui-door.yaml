@@ -1,0 +1,22 @@
+# Longhorn's UI behind the shared sign-in (../sso). longhorn.homelab.local on the home network
+# keeps the ingress-auth login, for when the sign-in is down.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: longhorn-ui-door
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: sso-admins@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: longhorn.{{ .Values.domain }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: longhorn-frontend
+                port:
+                  number: 80
