@@ -1,0 +1,4 @@
+apiVersion: v2
+name: home-domain
+version: 1.0.0
+description: One Let's Encrypt certificate for every name under the home domain
