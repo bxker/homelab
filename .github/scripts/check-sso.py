@@ -22,7 +22,14 @@ import urllib.parse
 
 import yaml
 
-load = lambda app: [d for d in yaml.safe_load_all((pathlib.Path(sys.argv[1]) / f"{app}.yaml").read_text()) if d]
+
+
+class Loader(yaml.SafeLoader):
+    """SafeLoader that reads a bare `=` (used in some CRD enums) as a string, as in check-projects.py."""
+
+
+Loader.add_constructor("tag:yaml.org,2002:value", lambda loader, node: loader.construct_scalar(node))
+load = lambda app: [d for d in yaml.load_all((pathlib.Path(sys.argv[1]) / f"{app}.yaml").read_text(), Loader=Loader) if d]
 docs, argocd, monitoring = load("sso"), load("argocd"), load("prometheus-stack")
 find = lambda kind, name, among=docs: next(d for d in among if d["kind"] == kind and d["metadata"]["name"] == name)
 config = yaml.safe_load(find("ConfigMap", "dex")["data"]["config.yaml"])
