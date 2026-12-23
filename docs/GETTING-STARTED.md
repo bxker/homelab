@@ -204,6 +204,27 @@ bao kv put secret/ingress-auth htpasswd="$(htpasswd -nbB admin 'YOUR_PASSWORD')"
 bao kv put secret/healthchecks url=YOUR_PING_URL
 ```
 
+### Home domain
+
+`grafana.<domain>` and the like, with a certificate every phone trusts, on your own domain at
+Cloudflare (`kubernetes/apps/infrastructure/home-domain`). Nothing is opened to the internet.
+
+1. In Cloudflare, create an API token with **Zone / DNS / Edit** for that one zone, and store it:
+
+   ```bash
+   bao kv put secret/cloudflare api_token=YOUR_TOKEN
+   ```
+
+2. In Tailscale's admin console, copy the address of the device `homelab-traefik` (100.x.y.z).
+   In Cloudflare, add an **A** record named `*.home` with that address, set to **DNS only**. Anyone
+   can look the address up, but only your tailnet can reach it.
+3. Set `domain` in `home-domain/values.yaml` and commit.
+4. Check: `kubectl -n traefik get certificate wildcard-home` turns Ready within a few minutes. If it
+   doesn't, `kubectl -n traefik describe certificaterequest,order,challenge` says why.
+
+Some routers drop DNS answers that point to private addresses. 100.x addresses usually pass; if a
+name doesn't resolve at home, allow the domain in the router's rebind protection.
+
 ### Signal alerts
 
 Alertmanager sends alerts to Signal through the `alerting` app. Watchdog goes only to a

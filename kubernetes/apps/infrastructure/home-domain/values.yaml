@@ -1,0 +1,6 @@
+# No upstream chart. Names under this domain (grafana.<domain>, auth.<domain>, ...) point to
+# Traefik's Tailscale address, so they only open with Tailscale on. Traefik answers all of
+# them with one certificate for *.<domain>. An app's Ingress needs only the host: no
+# secretName and no issuer annotation.
+# Keep it equal to `domain` in sso/values.yaml.
+domain: home.jacob.digital
