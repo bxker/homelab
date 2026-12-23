@@ -1,5 +1,0 @@
-eavesfold:
-  # Only what the old volumes already have
-  storageClassName: longhorn
-  size: 2Gi
-  backupSize: 2Gi
