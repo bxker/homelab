@@ -1,6 +1,7 @@
 # In: only the Tailscale proxies (namespace tailscale). Requests arrive with the proxy pod's own
 # address (seen in the request log), so this rule is enough.
-# Out: only DNS and https to the internet, for web push, and the copy from the old namespace.
+# Out: only DNS, https to the internet for web push, Traefik for signing in through Dex, and the
+# copy from the old namespace.
 # kube-router (k3s's NetworkPolicy controller) still lets the pod's own node through
 # (kubelet probes), and kubectl exec/port-forward are not filtered.
 apiVersion: networking.k8s.io/v1
@@ -32,7 +33,7 @@ spec:
           port: 8080
 ---
 # Out: DNS, and https to the internet for web push (Apple's, Google's and Mozilla's
-# push services; Vesta only sends to those). Nothing on the LAN or in the cluster.
+# push services; Vesta only sends to those). Nothing on the LAN, and in the cluster only Traefik.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -68,6 +69,18 @@ spec:
       ports:
         - protocol: TCP
           port: 443
+    # Dex, by its public name. Filtered after Traefik's address became its pod's, so this is
+    # the pod and its own port.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - protocol: TCP
+          port: 8443
     # The first start copies the data from the old namespace (files/fetch.py).
     - to:
         - namespaceSelector:

@@ -10,6 +10,10 @@ and waits until it can.
 - **Accounts:** everyone signs in, and sees only their own households. While there are no
   accounts, the pod's log shows a setup code (a new one at each start) for making the first.
   There is no password reset by email, only each person's recovery code.
+- **GitHub or Google:** a second way to sign in, through `infrastructure/sso`. Everyone links it
+  themselves in Family & settings; the Vesta password keeps working, and is still needed once on
+  each new device. Dex needs Vesta's address, which has the tailnet's name in it, so it is in
+  OpenBao: `secret/vesta` (`url`). After changing it, restart Dex.
 - **Data:** `/data` on the `vesta-data` Longhorn volume, which ArgoCD never prunes or
   deletes. It holds accounts, every household's documents and photos, and the notification
   keys. Never commit it: this repo is public.
