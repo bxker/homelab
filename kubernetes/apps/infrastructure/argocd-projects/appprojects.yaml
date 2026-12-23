@@ -45,7 +45,7 @@ spec:
   destinations:
     - { server: https://kubernetes.default.svc, namespace: seafile }
     - { server: https://kubernetes.default.svc, namespace: hermes }    # removed app: ArgoCD needs this to delete what it deployed; drop it later
-    - { server: https://kubernetes.default.svc, namespace: eavesfold }
+    - { server: https://kubernetes.default.svc, namespace: eavesfold } # removed app: ArgoCD needs this to delete what it deployed; drop it later
     - { server: https://kubernetes.default.svc, namespace: pino }
     - { server: https://kubernetes.default.svc, namespace: vesta }
   # Only the app's own Namespace: CreateNamespace=true goes through this check too
