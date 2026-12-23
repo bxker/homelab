@@ -1,0 +1,23 @@
+# OpenBao's UI on the tailnet, over https: https://vault.<tailnet>.ts.net, to unseal it and
+# write secrets away from home. Its Service also routes to a sealed (not ready) pod.
+# Here and not in the openbao app for the same reason as argocd-ingress.yaml.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openbao-tailnet
+  namespace: openbao    # an Ingress can only point to a Service in its own namespace
+  labels:
+    tailscale.com/proxy-class: homelab-proxy
+  annotations:
+    # The operator's default tag:k8s isn't allowed by this tailnet's policy.
+    tailscale.com/tags: "tag:k8s-operator"
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: openbao
+      port:
+        number: 8200    # plain http inside the cluster (tlsDisable)
+  tls:
+    - hosts:
+        - vault
