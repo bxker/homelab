@@ -196,7 +196,7 @@ for f in sorted(pathlib.Path(sys.argv[1]).glob("*.yaml")):
     for d in load(f.stem):
         spec, notes = d.get("spec") or {}, d["metadata"].get("annotations") or {}
         if d["kind"] == "Ingress":
-            routes = [(r.get("host") or "", notes.get("traefik.ingress.kubernetes.io/router.middlewares") == "sso-admins@kubernetescrd") for r in spec["rules"]]
+            routes = [(r.get("host") or "", notes.get("traefik.ingress.kubernetes.io/router.middlewares") == "sso-admins@kubernetescrd") for r in spec.get("rules", [])]   # Tailscale's have none
         elif d["kind"] == "IngressRoute":
             routes = [(r["match"], [m["name"] for m in r.get("middlewares", [])] == ["admins"]) for r in spec["routes"]]
         else:
