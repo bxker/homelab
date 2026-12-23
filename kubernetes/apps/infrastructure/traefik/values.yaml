@@ -10,6 +10,13 @@ traefik:
       # adguard-home/values.yaml equal to it.
       metallb.io/loadBalancerIPs: 192.168.1.200
 
+  # Gives each Ingress Traefik's address in its status. ArgoCD shows an Ingress without one
+  # as Progressing, and a sync that has hooks (prometheus-stack) waits for it forever.
+  providers:
+    kubernetesIngress:
+      publishedService:
+        enabled: true
+
   ports:
     web:
       redirectTo:
