@@ -54,8 +54,7 @@ data:
         name: Vesta
         secretEnv: VESTA_CLIENT_SECRET
         redirectURIs:
-          # Has the tailnet's name in it, so it comes from OpenBao (vesta-client.yaml)
-          - '{{ `{{ getenv "VESTA_URL" }}` }}/api/auth/provider/callback'
+          - https://vesta.{{ .Values.domain }}/api/auth/provider/callback
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -87,8 +86,7 @@ spec:
       containers:
         - name: dex
           image: ghcr.io/dexidp/dex:v2.46.1
-          # The entrypoint fills in {{ `{{ getenv … }}` }} in the config, by way of /tmp
-          command: ["docker-entrypoint", "dex", "serve", "/etc/dex/cfg/config.yaml"]
+          command: ["dex", "serve", "/etc/dex/cfg/config.yaml"]
           envFrom:
             - secretRef:
                 name: sso
@@ -102,9 +100,6 @@ spec:
             - name: VESTA_CLIENT_SECRET
               valueFrom:
                 secretKeyRef: { name: vesta-client, key: secret }
-            - name: VESTA_URL
-              valueFrom:
-                secretKeyRef: { name: vesta-client, key: url }
           ports:
             - name: http
               containerPort: 5556
@@ -123,8 +118,6 @@ spec:
             - name: config
               mountPath: /etc/dex/cfg
               readOnly: true
-            - name: tmp
-              mountPath: /tmp
           resources:
             requests:
               cpu: 10m
@@ -135,8 +128,6 @@ spec:
         - name: config
           configMap:
             name: dex
-        - name: tmp
-          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service

@@ -1,6 +1,6 @@
 apiVersion: v2
 name: vesta
 version: 1.0.0
-description: Vesta, a shared household organizer, served on the tailnet
+description: Vesta, a shared household organizer, served on the home domain
 # No upstream chart: plain manifests in templates/. The app, its tests and its image are
 # in github.com/bxker/vesta.

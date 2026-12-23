@@ -38,8 +38,7 @@ uid = lambda name: str(find("Deployment", name)["spec"]["template"]["spec"]["sec
 ASKED = urllib.parse.urlsplit(find("Middleware", "admins")["spec"]["forwardAuth"]["address"]).netloc
 domain = config["issuer"].removeprefix("https://auth.")
 SOMEONE = "kilgore@kilgore.trout"
-SIGNS_IN_ITSELF = {"auth", "login", "argocd", "grafana"}   # the sign-in, and the apps tried below
-VESTA = "https://vesta.made-up.ts.net"
+SIGNS_IN_ITSELF = {"auth", "login", "argocd", "grafana", "vesta"}   # the sign-in, and the apps tried below
 COOKIE_KEY = secrets.token_hex(16)   # kept between starts, so an old login is still readable
 tmp = pathlib.Path(tempfile.mkdtemp())
 tmp.chmod(0o755)
@@ -64,10 +63,10 @@ def start(connectors, admins):
     (tmp / "config.yaml").write_text(yaml.safe_dump({**config, "connectors": connectors}))
     (tmp / "admins").write_text(admins + "\n")
     made_up = [x for k in ("GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "PROXY_CLIENT_SECRET", "ARGOCD_CLIENT_SECRET", "GRAFANA_CLIENT_SECRET", "VESTA_CLIENT_SECRET")
-               for x in ("-e", f"{k}=made-up")] + ["-e", f"VESTA_URL={VESTA}"]
+               for x in ("-e", f"{k}=made-up")]
     common = ["run", "-d", "--read-only", "--cap-drop", "ALL", "--network", "sso"]
     dex, proxy = container("dex"), container("oauth2-proxy")
-    docker(*common, "--tmpfs", "/tmp", "--name", "dex", "--network-alias", "dex.sso.svc.cluster.local", "--user", uid("dex"), "-v", f"{tmp}/config.yaml:/etc/dex/cfg/config.yaml:ro", *made_up,
+    docker(*common, "--name", "dex", "--network-alias", "dex.sso.svc.cluster.local", "--user", uid("dex"), "-v", f"{tmp}/config.yaml:/etc/dex/cfg/config.yaml:ro", *made_up,
            "--entrypoint", dex["command"][0], dex["image"], *dex["command"][1:])
     docker(*common, "--name", "oauth2-proxy", "--user", uid("oauth2-proxy"), "-v", f"{tmp}/admins:/etc/sso/admins:ro",
            "-e", "OAUTH2_PROXY_CLIENT_SECRET=made-up", "-e", f"OAUTH2_PROXY_COOKIE_SECRET={COOKIE_KEY}",
@@ -164,9 +163,14 @@ def argocd_sign_in(where):
     return app_sign_in(where, oidc["issuer"], oidc["clientID"], cm["url"] + "/auth/callback", " ".join(oidc["requestedScopes"]))
 
 
-def vesta_sign_in(where, address):
-    pod = find("Deployment", "vesta", load("vesta"))["spec"]["template"]["spec"]
+def vesta_sign_in(where, address=None):
+    """At its own address, unless told another."""
+    vesta = load("vesta")
+    pod = find("Deployment", "vesta", vesta)["spec"]["template"]["spec"]
     env = {e["name"]: e.get("value") for e in next(c for c in pod["containers"] if c["name"] == "vesta")["env"]}
+    host = find("Ingress", "vesta-door", vesta)["spec"]["rules"][0]["host"]
+    check("Vesta: answers to its own address", env["VESTA_HOSTS"] == host, (env["VESTA_HOSTS"], host))
+    address = address or f"https://{host}"
     return app_sign_in(where, env["VESTA_OIDC_ISSUER"], env["VESTA_OIDC_CLIENT_ID"], address + "/api/auth/provider/callback", "openid email profile")
 
 
@@ -240,9 +244,9 @@ check("ArgoCD: is told the name that argocd-rbac-cm goes by", sub == dex_name("0
 owner = find("ConfigMap", "argocd-rbac-cm", argocd)["data"]["policy.csv"]
 check("ArgoCD: only the owner is an admin", owner.split() == ["g,", dex_name("21208086", "github") + ",", "role:admin"], owner)
 
-status, at, sub = vesta_sign_in(where, VESTA)
-check("Vesta: signs in with its own settings, at the address from OpenBao", status == 200 and sub, (status, at))
-status, at, sub = vesta_sign_in(where, "https://vesta.someone-else.ts.net")
+status, at, sub = vesta_sign_in(where)
+check("Vesta: signs in with its own settings", status == 200 and sub, (status, at))
+status, at, sub = vesta_sign_in(where, "https://vesta.example.com")
 check("Vesta: no other address gets an answer", status == 400 and not sub, (status, at))
 
 where = start(test, "someone-else@example.com")

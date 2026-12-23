@@ -1,5 +1,5 @@
-# For signing in to Vesta: the secret it shares with Dex (the other copy is in its own app,
-# workloads/vesta), and its address, from OpenBao secret/vesta (url).
+# The secret Vesta shares with Dex. The other copy is in its own app (workloads/vesta), because
+# this one may not deploy to that namespace.
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
@@ -19,13 +19,8 @@ spec:
     template:
       data:
         secret: {{ `"{{ printf \"vesta:%s\" .proxy_client_secret | sha256sum }}"` }}
-        url: {{ `"https://{{ .url | trim | trimPrefix \"https://\" | trimSuffix \"/\" }}"` }}
   data:
     - secretKey: proxy_client_secret
       remoteRef:
         key: sso
         property: proxy_client_secret
-    - secretKey: url
-      remoteRef:
-        key: vesta
-        property: url
