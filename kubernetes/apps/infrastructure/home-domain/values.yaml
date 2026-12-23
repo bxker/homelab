@@ -3,4 +3,4 @@
 # them with one certificate for *.<domain>. An app's Ingress needs only the host: no
 # secretName and no issuer annotation.
 # Keep it equal to `domain` in sso/values.yaml.
-domain: home.example.com
+domain: home.jacob.digital
