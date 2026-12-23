@@ -246,13 +246,18 @@ domain first. Dex says who signed in, and oauth2-proxy lets in only the emails o
    External Secrets copies changes within the hour. An email taken off the list is refused from then
    on, also where it was already signed in. The client secrets need a restart:
    `kubectl -n sso rollout restart deploy`.
-4. Set `domain` in `sso/values.yaml` and `prometheus-stack/values.yaml`, and commit.
-5. Check: `https://grafana.<domain>` asks you to sign in, and refuses an account that isn't on the
+4. Set `domain` in the `values.yaml` of `sso`, `prometheus-stack` (also in its `grafana.ini`), `longhorn`,
+   `adguard-home` and `traefik`, and in `argocd/`, and commit.
+5. Check: `https://longhorn.<domain>` asks you to sign in, and refuses an account that isn't on the
    list. Turn on two-step sign-in for every account on it.
 
-ArgoCD uses the same sign-in without that list: at `https://argocd.<domain>` choose GitHub. Who may
-change things is in `kubernetes/apps/infrastructure/argocd/argocd-rbac-cm.yaml`, by GitHub account
-number; everyone else can only look. The `admin` login still works.
+| Address under `<domain>` | Who gets in |
+|---|---|
+| `longhorn`, `adguard`, `traefik` | The emails in `admins` |
+| `grafana` | The owner, by GitHub account number (`prometheus-stack/values.yaml`), or its admin login |
+| `argocd` | The owner, by GitHub account number (`argocd/argocd-rbac-cm.yaml`), or its `admin` login; everyone else can only look |
+
+OpenBao stays off it on purpose: the sign-in needs OpenBao's secrets, so it must open without it.
 
 If signing in breaks, the tools are still there: `kubectl port-forward`, and their
 `*.homelab.local` names at home, with their own logins.

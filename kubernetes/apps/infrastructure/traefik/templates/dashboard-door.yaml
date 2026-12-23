@@ -1,0 +1,16 @@
+# Traefik's dashboard behind the shared sign-in (../sso, which puts the Middleware here).
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: traefik-dashboard-door
+  namespace: {{ .Release.Namespace }}
+spec:
+  entryPoints: [websecure]
+  routes:
+    - kind: Rule
+      match: Host(`traefik.{{ .Values.domain }}`)
+      middlewares:
+        - name: admins
+      services:
+        - kind: TraefikService
+          name: api@internal
