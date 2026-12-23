@@ -10,7 +10,5 @@ spec:
   subnetRouter:
     advertiseRoutes:
       - "192.168.1.0/24"
-      # Unused since Pino moved to its own https address; goes with the old eavesfold app
-      - "10.43.0.80/32"
       # ArgoCD UI only (argocd/subnet-service.yaml), for checking syncs away from home
       - "10.43.0.81/32"
