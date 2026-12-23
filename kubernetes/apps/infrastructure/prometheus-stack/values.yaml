@@ -1,5 +1,5 @@
 # Keep equal to `domain` in home-domain/values.yaml and sso/values.yaml
-domain: home.example.com
+domain: home.jacob.digital
 
 kube-prometheus-stack:
   grafana:

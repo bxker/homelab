@@ -9,4 +9,4 @@
 # Everything secret is in OpenBao, secret/sso (docs/GETTING-STARTED.md): the ids and secrets
 # from GitHub and Google, and `admins`, the allowed emails separated by commas.
 # Keep it equal to `domain` in home-domain/values.yaml.
-domain: home.example.com
+domain: home.jacob.digital
