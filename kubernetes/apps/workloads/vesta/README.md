@@ -5,15 +5,15 @@ Shared household organizer. The code, tests, settings and image are in
 called Pino before 2.0: the first start copies the data from `workloads/pino` (`files/fetch.py`),
 and waits until it can.
 
-- **Address:** `https://vesta.<tailnet>.ts.net` (Tailscale Ingress; needs MagicDNS and
-  HTTPS Certificates on in the admin console's DNS page).
+- **Address:** `https://vesta.<domain>`, through Traefik (`infrastructure/home-domain`). Phones tie
+  the Home Screen app, its login and its notifications to the address, so changing it means setting
+  up each phone again.
 - **Accounts:** everyone signs in, and sees only their own households. While there are no
   accounts, the pod's log shows a setup code (a new one at each start) for making the first.
   There is no password reset by email, only each person's recovery code.
 - **GitHub or Google:** a second way to sign in, through `infrastructure/sso`. Everyone links it
   themselves in Family & settings; the Vesta password keeps working, and is still needed once on
-  each new device. Dex needs Vesta's address, which has the tailnet's name in it, so it is in
-  OpenBao: `secret/vesta` (`url`). After changing it, restart Dex.
+  each new device.
 - **Data:** `/data` on the `vesta-data` Longhorn volume, which ArgoCD never prunes or
   deletes. It holds accounts, every household's documents and photos, and the notification
   keys. Never commit it: this repo is public.

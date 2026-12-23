@@ -103,9 +103,9 @@ spec:
               value: /data
             - name: PORT
               value: "8080"
-            # Host names Vesta answers to (IP addresses and <name>.<tailnet>.ts.net always work).
+            # The host name Vesta answers to (IP addresses always work).
             - name: VESTA_HOSTS
-              value: {{ join "," .Values.vesta.hostnames | quote }}
+              value: vesta.{{ .Values.vesta.domain }}
             # Reminders go out in the household's time zone.
             - name: TZ
               value: {{ .Values.vesta.timeZone | quote }}
