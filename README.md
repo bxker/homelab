@@ -87,7 +87,7 @@ homelab/
 │       │   └── ingress-auth/  ← shared login for admin UIs
 │       └── workloads/
 │           ├── seafile/
-│           ├── pino/          ← Vesta under its old name, until the move
+│           ├── pino/          ← Vesta's old volumes, until the move is checked
 │           └── vesta/         ← Vesta (github.com/bxker/vesta)
 │
 ├── .github/
