@@ -250,6 +250,10 @@ domain first. Dex says who signed in, and oauth2-proxy lets in only the emails o
 5. Check: `https://grafana.<domain>` asks you to sign in, and refuses an account that isn't on the
    list. Turn on two-step sign-in for every account on it.
 
+ArgoCD uses the same sign-in without that list: at `https://argocd.<domain>` choose GitHub. Who may
+change things is in `kubernetes/apps/infrastructure/argocd/argocd-rbac-cm.yaml`, by GitHub account
+number; everyone else can only look. The `admin` login still works.
+
 If signing in breaks, the tools are still there: `kubectl port-forward`, and their
 `*.homelab.local` names at home, with their own logins.
 

@@ -40,6 +40,11 @@ data:
         secretEnv: PROXY_CLIENT_SECRET
         redirectURIs:
           - https://login.{{ .Values.domain }}/oauth2/callback
+      - id: argocd
+        name: ArgoCD
+        secretEnv: ARGOCD_CLIENT_SECRET
+        redirectURIs:
+          - https://argocd.{{ .Values.domain }}/auth/callback
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -75,6 +80,10 @@ spec:
           envFrom:
             - secretRef:
                 name: sso
+          env:
+            - name: ARGOCD_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: argocd-client, key: secret }
           ports:
             - name: http
               containerPort: 5556

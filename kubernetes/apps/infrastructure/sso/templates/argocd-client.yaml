@@ -1,0 +1,29 @@
+# The secret Dex and ArgoCD share, one copy in each namespace. It is a hash made from
+# proxy_client_secret, so there is nothing more to store in OpenBao.
+{{- range $namespace := list .Release.Namespace "argocd" }}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: argocd-client
+  namespace: {{ $namespace }}
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: openbao
+    kind: ClusterSecretStore
+  target:
+    name: argocd-client
+    creationPolicy: Owner
+    template:
+      metadata:
+        labels:
+          app.kubernetes.io/part-of: argocd    # ArgoCD reads only Secrets with this
+      data:
+        secret: {{ `"{{ printf \"argocd:%s\" .proxy_client_secret | sha256sum }}"` }}
+  data:
+    - secretKey: proxy_client_secret
+      remoteRef:
+        key: sso
+        property: proxy_client_secret
+{{- end }}

@@ -1,9 +1,14 @@
-# TEMPORARY, with users.anonymous.enabled in argocd-cm.yaml: anyone who can reach the
-# UI (home network, tailnet) can view apps, manifests and pod logs, but change nothing.
-# Secret values stay hidden. Remove both with it.
+# policy.default is TEMPORARY, with users.anonymous.enabled in argocd-cm.yaml: anyone who can
+# reach the UI (home network, tailnet) can view apps, manifests and pod logs, but change
+# nothing. Secret values stay hidden. Remove the two together; policy.csv stays.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: argocd-rbac-cm
 data:
   policy.default: role:readonly
+  # The owner, signed in with GitHub, may do everything. The name is Dex's for GitHub account
+  # number 21208086: unlike a username nobody else can ever get it, and it keeps the email out
+  # of Git. Anyone else who signs in gets policy.default.
+  policy.csv: |
+    g, CggyMTIwODA4NhIGZ2l0aHVi, role:admin
