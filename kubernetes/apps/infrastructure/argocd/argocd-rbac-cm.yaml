@@ -1,9 +1,13 @@
-# TEMPORARY, with users.anonymous.enabled in argocd-cm.yaml: anyone who can reach the
-# UI (home network, tailnet) can view apps, manifests and pod logs, but change nothing.
-# Secret values stay hidden. Remove both with it.
+# policy.default is TEMPORARY, with users.anonymous.enabled in argocd-cm.yaml: anyone who can
+# reach the UI (home network, tailnet) can view apps, manifests and pod logs, but change
+# nothing. Secret values stay hidden. Remove the two together; policy.csv stays.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: argocd-rbac-cm
 data:
   policy.default: role:readonly
+  # The operator account may view everything, and start and stop syncs. A sync can also prune.
+  policy.csv: |
+    g, operator, role:readonly
+    p, operator, applications, sync, */*, allow

@@ -8,6 +8,8 @@ data:
   # TEMPORARY: lets the UI be viewed without logging in, read-only (role:readonly in
   # argocd-rbac-cm.yaml). Added to debug Vesta from a phone; remove both afterwards.
   users.anonymous.enabled: "true"
+  # A login for syncing from a phone. Password: ../sso/templates/argocd-login.yaml
+  accounts.operator: login
   resource.customizations.ignoreDifferences.apps_Deployment: |
     jsonPointers:
     - /status/terminatingReplicas
