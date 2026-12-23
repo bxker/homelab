@@ -4,10 +4,13 @@ usage: python3 .github/scripts/check-sso.py <render dir>   (needs PyYAML and doc
 
 First with the real settings and made-up secrets: both must start, and Dex must offer GitHub
 and Google. Then with Dex's test connector, which signs in kilgore@kilgore.trout without asking:
-on the list he must get in, and off it he must not. Exits 1 on the first surprise.
+on the list he must get in, and off it he must not. ArgoCD's own sign-in is tried the same way.
+Exits 1 on the first surprise.
 """
+import base64
 import http.client
 import http.cookies
+import json
 import pathlib
 import secrets
 import subprocess
@@ -18,8 +21,9 @@ import urllib.parse
 
 import yaml
 
-docs = [d for d in yaml.safe_load_all((pathlib.Path(sys.argv[1]) / "sso.yaml").read_text()) if d]
-find = lambda kind, name: next(d for d in docs if d["kind"] == kind and d["metadata"]["name"] == name)
+load = lambda app: [d for d in yaml.safe_load_all((pathlib.Path(sys.argv[1]) / f"{app}.yaml").read_text()) if d]
+docs, argocd = load("sso"), load("argocd")
+find = lambda kind, name, among=docs: next(d for d in among if d["kind"] == kind and d["metadata"]["name"] == name)
 config = yaml.safe_load(find("ConfigMap", "dex")["data"]["config.yaml"])
 container = lambda name: find("Deployment", name)["spec"]["template"]["spec"]["containers"][0]
 uid = lambda name: str(find("Deployment", name)["spec"]["template"]["spec"]["securityContext"]["runAsUser"])
@@ -49,7 +53,7 @@ def start(connectors, admins):
         docker("rm", "-f", name, check=False)
     (tmp / "config.yaml").write_text(yaml.safe_dump({**config, "connectors": connectors}))
     (tmp / "admins").write_text(admins + "\n")
-    made_up = [x for k in ("GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "PROXY_CLIENT_SECRET")
+    made_up = [x for k in ("GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "PROXY_CLIENT_SECRET", "ARGOCD_CLIENT_SECRET")
                for x in ("-e", f"{k}=made-up")]
     common = ["run", "-d", "--read-only", "--cap-drop", "ALL", "--network", "sso"]
     dex, proxy = container("dex"), container("oauth2-proxy")
@@ -110,6 +114,38 @@ def sign_in(where):
     return status, at, jar
 
 
+def dex_name(user, connector):
+    """The `sub` Dex gives someone: both ids as a small protobuf message, in base64."""
+    fields = [bytes([tag, len(v)]) + v.encode() for tag, v in ((10, user), (18, connector))]
+    return base64.urlsafe_b64encode(b"".join(fields)).rstrip(b"=").decode()
+
+
+def argocd_sign_in(where):
+    """Signs in as ArgoCD does, by its own settings. Returns the last status and address, and the `sub`."""
+    cm = find("ConfigMap", "argocd-cm", argocd)["data"]
+    oidc = yaml.safe_load(cm["oidc.config"])
+    back, jar = cm["url"] + "/auth/callback", {}
+    q = urllib.parse.urlencode({"client_id": oidc["clientID"], "redirect_uri": back, "response_type": "code", "scope": " ".join(oidc["requestedScopes"])})
+    at = f"{oidc['issuer']}/auth?{q}"
+    for _ in range(10):
+        status, to = get(where, at, jar)
+        if status not in (302, 303) or to.startswith(back):
+            break
+        at = to
+    code = urllib.parse.parse_qs(urllib.parse.urlsplit(to).query).get("code")
+    if not code:
+        return status, to, None
+    c = http.client.HTTPConnection(*where["auth"], timeout=10)
+    c.request("POST", "/token", urllib.parse.urlencode({"grant_type": "authorization_code", "code": code[0], "redirect_uri": back,
+              "client_id": oidc["clientID"], "client_secret": "made-up"}), {"Content-Type": "application/x-www-form-urlencoded"})
+    r = c.getresponse()
+    body = json.loads(r.read())
+    if r.status != 200:
+        return r.status, body, None
+    claims = body["id_token"].split(".")[1]
+    return r.status, to, json.loads(base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4)))["sub"]
+
+
 docker("network", "rm", "sso", check=False)
 docker("network", "create", "--subnet", "10.42.200.0/24", "sso")   # inside --trusted-proxy-ip
 
@@ -128,6 +164,12 @@ page = f"https://grafana.{domain}/dashboards?a=1"
 check("on the list: back to the page asked for", status == 302 and at == page, (status, at))
 check("on the list: let through", get(where, page, jar, forwarded=page)[0] == 202)
 check("a changed cookie isn't", get(where, page, {k: v[:-6] + "AAAAAA" for k, v in jar.items()}, forwarded=page)[0] != 202)
+
+status, at, sub = argocd_sign_in(where)
+check("ArgoCD: signs in with its own settings", status == 200, (status, at))
+check("ArgoCD: is told the name that argocd-rbac-cm goes by", sub == dex_name("0-385-28089-0", "mock"), sub)
+owner = find("ConfigMap", "argocd-rbac-cm", argocd)["data"]["policy.csv"]
+check("ArgoCD: only the owner is an admin", owner.split() == ["g,", dex_name("21208086", "github") + ",", "role:admin"], owner)
 
 where = start(test, "someone-else@example.com")
 check("signed in, then taken off the list: refused", get(where, page, jar, forwarded=page)[0] != 202)

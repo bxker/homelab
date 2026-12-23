@@ -1,0 +1,12 @@
+# ArgoCD checks each sign-in with Dex under its public name, whose address only tailnet devices
+# can reach. In this pod the name leads to Traefik's fixed address (traefik/values.yaml).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-server
+spec:
+  template:
+    spec:
+      hostAliases:
+        - ip: 192.168.1.200
+          hostnames: [auth.home.jacob.digital]
