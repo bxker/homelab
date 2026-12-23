@@ -1,0 +1,4 @@
+apiVersion: v2
+name: sso
+version: 1.0.0
+description: One sign-in (GitHub or Google) in front of the admin tools, with Dex and oauth2-proxy
