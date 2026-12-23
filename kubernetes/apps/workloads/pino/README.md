@@ -1,23 +1,11 @@
 # Pino
 
-Shared household organizer. The code, tests, settings and image are in
-[bxker/pino](https://github.com/bxker/pino); this folder only deploys it. It moved here
-from `workloads/eavesfold`, its first name; the first start copied the data over (`files/fetch.py`).
+Vesta's old name. Vesta runs from [`workloads/vesta`](../vesta). What is left here are the old
+volumes, `pino-data` and `pino-backups`, untouched, and a pod that copies them to the new ones over
+the cluster network (`files/serve.py`). Only Vesta's pod may connect to it.
 
-- **Address:** `https://pino.<tailnet>.ts.net` (Tailscale Ingress; needs MagicDNS and
-  HTTPS Certificates on in the admin console's DNS page).
-- **Accounts:** everyone signs in, and sees only their own households. While there are no
-  accounts, the pod's log shows a setup code (a new one at each start) for making the first.
-  There is no password reset by email, only each person's recovery code.
-- **Data:** `/data` on the `pino-data` Longhorn volume, which ArgoCD never prunes or
-  deletes. It holds accounts, every household's documents and photos, and the notification
-  keys. Never commit it: this repo is public.
-- **Backups:** Pino writes one to the `pino-backups` volume every night at 3:00 and one before
-  each update, and keeps them for 30 days. Family & settings shows when the last one was made. To go
-  back to one, set `restore` in `values.yaml` to its name without `pino-` and `.tar.gz`
-  (`2027-01-04`), and merge. Pino backs up the current data first and restores only once. Then set
-  it back to `""`. If there is no such backup, the pod's log lists the ones there are. Both volumes
-  are on the same Proxmox disk, so this doesn't replace the off-host VM backups
-  (docs/GETTING-STARTED.md, Step 8).
-- **Updates:** Renovate opens a PR for each new version. To go back, revert that PR.
-- **Import:** use Import a file in the app (Family & settings).
+**Going back:** revert the pull request that made this change. Changes made in Vesta since then
+don't come along.
+
+Once the move is checked, this app goes. The volumes stay until they are deleted by hand
+(`Prune=false,Delete=false`).
