@@ -168,6 +168,9 @@ mise run vault-setup
 # (prompts for root token)
 ```
 
+OpenBao seals itself whenever its pod restarts. Away from home, unseal it and write secrets in its
+web page, on any device with Tailscale on: `https://vault.<tailnet>.ts.net`.
+
 On a fresh cluster ArgoCD waits at wave 4. OpenBao is expected to report Progressing until it is
 initialized and unsealed. After `mise run vault-unseal`, External Secrets (wave 5) syncs on its own.
 You don't need a manual sync. In the lab, app-of-apps kept its sync running and resumed once the
