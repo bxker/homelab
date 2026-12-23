@@ -200,8 +200,6 @@ bao kv put secret/ingress-auth htpasswd="$(htpasswd -nbB admin 'YOUR_PASSWORD')"
 
 # Signal alerts: secret/signal comes later, in step 4 of "Signal alerts" below
 # (after linking Signal and checking what is firing).
-# Watchdog ping (healthchecks.io check: see step 5 there)
-bao kv put secret/healthchecks url=YOUR_PING_URL
 ```
 
 ### Home domain
@@ -257,12 +255,12 @@ If signing in breaks, the tools are still there: `kubectl port-forward`, and the
 
 ### Signal alerts
 
-Alertmanager sends alerts to Signal through the `alerting` app. Watchdog goes only to a
-healthchecks.io check, which tells you when alerting itself is down. Until the secrets exist:
+Alertmanager sends alerts to Signal through the `alerting` app. Nothing outside the
+cluster watches it, so if alerting itself is down, no message says so. Until `secret/signal` exists:
 
-- `alerting` and prometheus-stack show Degraded (ExternalSecret not ready). This holds Seafile (wave 10) for only about 10 s.
+- `alerting` shows Degraded (ExternalSecret not ready). This holds Seafile (wave 10) for only about 10 s.
 - The adapter pod waits in `CreateContainerConfigError`, so no alert reaches Signal.
-- Alertmanager still runs. Only its Watchdog ping fails until `secret/healthchecks` exists.
+- Alertmanager still runs.
 
 Set it up once `alerting` is deployed, with `VAULT_ADDR` and `VAULT_TOKEN` set as above.
 
@@ -292,7 +290,7 @@ Alertmanager's API without a login, including a web page open in your browser.
 3. Check what is already firing. The first send after step 4 delivers every firing alert at once.
 
    ```bash
-   # own terminal; Ctrl-C when done here (start it again for step 6 if you use a local amtool)
+   # own terminal; Ctrl-C when done here (start it again for step 5 if you use a local amtool)
    kubectl -n monitoring port-forward svc/prometheus-stack-kube-prom-alertmanager 9093:9093
    ```
 
@@ -308,17 +306,7 @@ Alertmanager's API without a login, including a web page open in your browser.
 
    The adapter pod starts by itself once the Secret exists.
 
-5. Create a check on healthchecks.io with period 5 minutes and grace 10 minutes. Store its ping URL:
-
-   ```bash
-   bao kv put secret/healthchecks url=YOUR_PING_URL
-   kubectl -n monitoring annotate externalsecret alertmanager-healthchecks force-sync="$(date +%s)" --overwrite
-   ```
-
-   Alertmanager pings about every 2 minutes. Within a few minutes the check should show a recent ping.
-   If it doesn't, delete the Alertmanager pod once so it remounts the Secret (expected not to be needed).
-
-6. Send a test alert. `mise install` doesn't install `amtool`. Use the one in the Alertmanager
+5. Send a test alert. `mise install` doesn't install `amtool`. Use the one in the Alertmanager
    release archive with the port-forward from step 3 (stop it afterwards), or run it inside the
    pod (second command).
 
@@ -340,7 +328,7 @@ Alertmanager's API without a login, including a web page open in your browser.
    `kubectl -n alerting delete pod -l app=signal-cli`, wait for the new pod to be Ready, and
    send the test alert again. It should arrive without relinking.
 
-7. signal-cli keeps the linked account on a 1Gi Longhorn volume. If that PVC is lost, link
+6. signal-cli keeps the linked account on a 1Gi Longhorn volume. If that PVC is lost, link
    again with step 1, and remove the old `homelab` entry under Linked devices in the Signal app.
 
 Routing lives only in `kubernetes/apps/infrastructure/prometheus-stack/values.yaml`.
