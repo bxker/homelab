@@ -225,6 +225,36 @@ Cloudflare (`kubernetes/apps/infrastructure/home-domain`). Nothing is opened to 
 Some routers drop DNS answers that point to private addresses. 100.x addresses usually pass; if a
 name doesn't resolve at home, allow the domain in the router's rebind protection.
 
+### Shared sign-in with GitHub or Google
+
+One login in front of the admin tools (`kubernetes/apps/infrastructure/sso`). It needs the home
+domain first. Dex says who signed in, and oauth2-proxy lets in only the emails on your list.
+
+1. **GitHub:** Settings → Developer settings → OAuth Apps → New OAuth App. Homepage
+   `https://auth.<domain>`, callback `https://auth.<domain>/callback`. Generate a client secret.
+2. **Google:** in the Google Cloud console, create a project, set up the OAuth consent screen
+   (External), then Credentials → Create OAuth client ID → Web application, with the authorized
+   redirect URI `https://auth.<domain>/callback`. While the app is in Testing, only the test users
+   you add can sign in with Google.
+3. Store everything. The emails are each account's main address there, separated by commas:
+
+   ```bash
+   bao kv put secret/sso \
+     github_client_id=… github_client_secret=… google_client_id=… google_client_secret=… \
+     proxy_client_secret="$(openssl rand -hex 32)" cookie_secret="$(openssl rand -hex 16)" \
+     admins='you@example.com'
+   ```
+
+   External Secrets copies changes within the hour. An email taken off the list is refused from then
+   on, also where it was already signed in. The client secrets need a restart:
+   `kubectl -n sso rollout restart deploy`.
+4. Set `domain` in `sso/values.yaml` and `prometheus-stack/values.yaml`, and commit.
+5. Check: `https://grafana.<domain>` asks you to sign in, and refuses an account that isn't on the
+   list. Turn on two-step sign-in for every account on it.
+
+If signing in breaks, the tools are still there: `kubectl port-forward`, and their
+`*.homelab.local` names at home, with their own logins.
+
 ### Signal alerts
 
 Alertmanager sends alerts to Signal through the `alerting` app. Watchdog goes only to a

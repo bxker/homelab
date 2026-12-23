@@ -1,0 +1,104 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+          args:
+            - --http-address=0.0.0.0:4180
+            - --provider=oidc
+            - --client-id=admin-tools
+            - --oidc-issuer-url=https://auth.{{ .Values.domain }}
+            # The browser goes to Dex by its name; from here it is one Service away.
+            - --skip-oidc-discovery=true
+            - --login-url=https://auth.{{ .Values.domain }}/auth
+            - --redeem-url=http://dex:5556/token
+            - --oidc-jwks-url=http://dex:5556/keys
+            - --code-challenge-method=S256
+            - --scope=openid email profile
+            # The default, force, makes Dex ask "grant access?" at every sign-in
+            - --approval-prompt=auto
+            - --redirect-url=https://login.{{ .Values.domain }}/oauth2/callback
+            # Who gets in. Never add --email-domain: "*" there lets everyone in.
+            - --authenticated-emails-file=/etc/sso/admins
+            - --cookie-name=__Secure-admins
+            - --cookie-domain=.{{ .Values.domain }}
+            - --cookie-secure=true
+            - --cookie-samesite=lax
+            - --cookie-expire=168h
+            - --whitelist-domain=.{{ .Values.domain }}
+            - --skip-provider-button=true
+            # Traefik asks about each request (middleware.yaml) and serves the app itself.
+            - --upstream=static://202
+            - --reverse-proxy=true
+            - --trusted-proxy-ip=10.42.0.0/16
+          env:
+            - name: OAUTH2_PROXY_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: sso, key: PROXY_CLIENT_SECRET }
+            - name: OAUTH2_PROXY_COOKIE_SECRET
+              valueFrom:
+                secretKeyRef: { name: sso, key: COOKIE_SECRET }
+          ports:
+            - name: http
+              containerPort: 4180
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet: { path: /ping, port: http }
+          livenessProbe:
+            httpGet: { path: /ping, port: http }
+            periodSeconds: 30
+            failureThreshold: 4
+          volumeMounts:
+            - name: admins
+              mountPath: /etc/sso
+              readOnly: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+      volumes:
+        - name: admins
+          secret:
+            secretName: sso
+            items:
+              - { key: admins, path: admins }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    app: oauth2-proxy
+  ports:
+    - name: http
+      port: 4180
+      targetPort: http

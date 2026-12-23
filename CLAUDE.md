@@ -76,7 +76,7 @@ ArgoCD runs `helm dependency build` automatically. Never commit the `charts/` di
 
 ### Sync Waves
 
-All apps use `argocd.argoproj.io/sync-wave` annotations in `application.yaml` to control ordering. Approximate wave assignments: MetalLB (1) → Traefik / cert-manager / AdGuard Home (2) → Longhorn (3) → OpenBao (4) → External Secrets Operator (5) → Prometheus Stack / Tailscale / Ingress auth / Alerting (6) → Seafile / Vesta (10).
+All apps use `argocd.argoproj.io/sync-wave` annotations in `application.yaml` to control ordering. Approximate wave assignments: MetalLB (1) → Traefik / cert-manager / AdGuard Home (2) → Longhorn (3) → OpenBao (4) → External Secrets Operator (5) → Prometheus Stack / Tailscale / Ingress auth / Shared sign-in / Alerting (6) → Seafile / Vesta (10).
 
 app-of-apps waits for each wave's child Applications to be Healthy before it applies the next wave (Application health check in `kubernetes/apps/infrastructure/argocd/argocd-cm.yaml`). A fresh bootstrap stops at OpenBao (wave 4) until it is initialized and unsealed (`vault-init`, `vault-unseal`); waves 6–10 also need `vault-setup` and the OpenBao secrets. Every child carries `syncPolicy.retry` (limit 10, 10s→5m), and CI (`.github/scripts/check-apps.py`) fails a child without a sync-wave or retry. Limits seen in the lab:
 - Only a child that is Progressing (and briefly Missing) holds a wave. A Degraded child holds later waves for about 10 s.

@@ -1,0 +1,22 @@
+# Grafana behind the shared sign-in (../sso). It keeps its own login as well, and
+# grafana.homelab.local on the home network.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grafana-door
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: sso-admins@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: grafana.{{ .Values.domain }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .Release.Name }}-grafana
+                port:
+                  number: 80

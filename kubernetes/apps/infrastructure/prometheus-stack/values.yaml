@@ -1,3 +1,6 @@
+# Keep equal to `domain` in home-domain/values.yaml and sso/values.yaml
+domain: home.jacob.digital
+
 kube-prometheus-stack:
   grafana:
     # Admin login comes from OpenBao via templates/grafana-admin-secret.yaml

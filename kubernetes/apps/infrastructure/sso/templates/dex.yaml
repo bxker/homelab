@@ -1,0 +1,118 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dex
+  namespace: {{ .Release.Namespace }}
+data:
+  config.yaml: |
+    issuer: https://auth.{{ .Values.domain }}
+    # Only sign-ins in progress and the signing keys, so nothing to back up. After a restart
+    # someone halfway through signing in starts again; nobody is signed out.
+    storage:
+      type: memory
+    web:
+      http: 0.0.0.0:5556
+    frontend:
+      issuer: Homelab
+    oauth2:
+      skipApprovalScreen: true
+    enablePasswordDB: false
+    # Anyone with a GitHub or Google account gets through here. Who may use what is decided
+    # behind it, by oauth2-proxy's list or by the app itself.
+    connectors:
+      - type: github
+        id: github
+        name: GitHub
+        config:
+          clientID: $GITHUB_CLIENT_ID
+          clientSecret: $GITHUB_CLIENT_SECRET
+          redirectURI: https://auth.{{ .Values.domain }}/callback
+      - type: google
+        id: google
+        name: Google
+        config:
+          clientID: $GOOGLE_CLIENT_ID
+          clientSecret: $GOOGLE_CLIENT_SECRET
+          redirectURI: https://auth.{{ .Values.domain }}/callback
+    staticClients:
+      - id: admin-tools
+        name: Admin tools
+        secretEnv: PROXY_CLIENT_SECRET
+        redirectURIs:
+          - https://login.{{ .Values.domain }}/oauth2/callback
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dex
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1    # the memory storage isn't shared
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: dex
+  template:
+    metadata:
+      labels:
+        app: dex
+      annotations:
+        checksum/config: {{ .Values | toJson | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: dex
+          image: ghcr.io/dexidp/dex:v2.46.1
+          command: ["dex", "serve", "/etc/dex/cfg/config.yaml"]
+          envFrom:
+            - secretRef:
+                name: sso
+          ports:
+            - name: http
+              containerPort: 5556
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 30
+            failureThreshold: 4
+          volumeMounts:
+            - name: config
+              mountPath: /etc/dex/cfg
+              readOnly: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+      volumes:
+        - name: config
+          configMap:
+            name: dex
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dex
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    app: dex
+  ports:
+    - name: http
+      port: 5556
+      targetPort: http

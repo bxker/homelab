@@ -1,0 +1,12 @@
+# No upstream chart.
+#   auth.<domain>    Dex: shows GitHub and Google, says who signed in
+#   login.<domain>   oauth2-proxy: lets in the emails on its list, refuses everyone else
+#
+# To put an app behind it, give its Ingress a host under the domain and this annotation:
+#   traefik.ingress.kubernetes.io/router.middlewares: sso-admins@kubernetescrd
+# Until the Middleware exists such a route is refused, never open.
+#
+# Everything secret is in OpenBao, secret/sso (docs/GETTING-STARTED.md): the ids and secrets
+# from GitHub and Google, and `admins`, the allowed emails separated by commas.
+# Keep it equal to `domain` in home-domain/values.yaml.
+domain: home.jacob.digital
