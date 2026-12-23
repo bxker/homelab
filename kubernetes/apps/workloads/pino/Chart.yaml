@@ -1,4 +1,6 @@
 apiVersion: v2
 name: pino
 version: 1.0.0
-description: The volumes Vesta had as Pino, kept until the move to ../vesta is checked
+description: Pino, a shared household organizer, served on the tailnet
+# No upstream chart: plain manifests in templates/. The app, its tests and its image are
+# in github.com/bxker/pino.
