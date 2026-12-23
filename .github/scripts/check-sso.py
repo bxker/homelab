@@ -39,6 +39,7 @@ ASKED = urllib.parse.urlsplit(find("Middleware", "admins")["spec"]["forwardAuth"
 domain = config["issuer"].removeprefix("https://auth.")
 SOMEONE = "kilgore@kilgore.trout"
 SIGNS_IN_ITSELF = {"auth", "login", "argocd", "grafana"}   # the sign-in, and the apps tried below
+VESTA = "https://vesta.made-up.ts.net"
 COOKIE_KEY = secrets.token_hex(16)   # kept between starts, so an old login is still readable
 tmp = pathlib.Path(tempfile.mkdtemp())
 tmp.chmod(0o755)
@@ -62,11 +63,11 @@ def start(connectors, admins):
         docker("rm", "-f", name, check=False)
     (tmp / "config.yaml").write_text(yaml.safe_dump({**config, "connectors": connectors}))
     (tmp / "admins").write_text(admins + "\n")
-    made_up = [x for k in ("GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "PROXY_CLIENT_SECRET", "ARGOCD_CLIENT_SECRET", "GRAFANA_CLIENT_SECRET")
-               for x in ("-e", f"{k}=made-up")]
+    made_up = [x for k in ("GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "PROXY_CLIENT_SECRET", "ARGOCD_CLIENT_SECRET", "GRAFANA_CLIENT_SECRET", "VESTA_CLIENT_SECRET")
+               for x in ("-e", f"{k}=made-up")] + ["-e", f"VESTA_URL={VESTA}"]
     common = ["run", "-d", "--read-only", "--cap-drop", "ALL", "--network", "sso"]
     dex, proxy = container("dex"), container("oauth2-proxy")
-    docker(*common, "--name", "dex", "--network-alias", "dex.sso.svc.cluster.local", "--user", uid("dex"), "-v", f"{tmp}/config.yaml:/etc/dex/cfg/config.yaml:ro", *made_up,
+    docker(*common, "--tmpfs", "/tmp", "--name", "dex", "--network-alias", "dex.sso.svc.cluster.local", "--user", uid("dex"), "-v", f"{tmp}/config.yaml:/etc/dex/cfg/config.yaml:ro", *made_up,
            "--entrypoint", dex["command"][0], dex["image"], *dex["command"][1:])
     docker(*common, "--name", "oauth2-proxy", "--user", uid("oauth2-proxy"), "-v", f"{tmp}/admins:/etc/sso/admins:ro",
            "-e", "OAUTH2_PROXY_CLIENT_SECRET=made-up", "-e", f"OAUTH2_PROXY_COOKIE_SECRET={COOKIE_KEY}",
@@ -134,13 +135,10 @@ def dex_name(user, connector):
     return base64.urlsafe_b64encode(b"".join(fields)).rstrip(b"=").decode()
 
 
-def argocd_sign_in(where):
-    """Signs in as ArgoCD does, by its own settings. Returns the last status and address, and the `sub`."""
-    cm = find("ConfigMap", "argocd-cm", argocd)["data"]
-    oidc = yaml.safe_load(cm["oidc.config"])
-    back, jar = cm["url"] + "/auth/callback", {}
-    q = urllib.parse.urlencode({"client_id": oidc["clientID"], "redirect_uri": back, "response_type": "code", "scope": " ".join(oidc["requestedScopes"])})
-    at = f"{oidc['issuer']}/auth?{q}"
+def app_sign_in(where, issuer, client, back, scope):
+    """Signs in as an app that uses Dex directly does. Returns the last status and address, and the `sub`."""
+    jar = {}
+    at = f"{issuer}/auth?" + urllib.parse.urlencode({"client_id": client, "redirect_uri": back, "response_type": "code", "scope": scope})
     for _ in range(10):
         status, to = get(where, at, jar)
         if status not in (302, 303) or to.startswith(back):
@@ -151,13 +149,25 @@ def argocd_sign_in(where):
         return status, to, None
     c = http.client.HTTPConnection(*where["auth"], timeout=10)
     c.request("POST", "/token", urllib.parse.urlencode({"grant_type": "authorization_code", "code": code[0], "redirect_uri": back,
-              "client_id": oidc["clientID"], "client_secret": "made-up"}), {"Content-Type": "application/x-www-form-urlencoded"})
+              "client_id": client, "client_secret": "made-up"}), {"Content-Type": "application/x-www-form-urlencoded"})
     r = c.getresponse()
     body = json.loads(r.read())
     if r.status != 200:
         return r.status, body, None
     claims = body["id_token"].split(".")[1]
     return r.status, to, json.loads(base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4)))["sub"]
+
+
+def argocd_sign_in(where):
+    cm = find("ConfigMap", "argocd-cm", argocd)["data"]
+    oidc = yaml.safe_load(cm["oidc.config"])
+    return app_sign_in(where, oidc["issuer"], oidc["clientID"], cm["url"] + "/auth/callback", " ".join(oidc["requestedScopes"]))
+
+
+def vesta_sign_in(where, address):
+    pod = find("Deployment", "vesta", load("vesta"))["spec"]["template"]["spec"]
+    env = {e["name"]: e.get("value") for e in next(c for c in pod["containers"] if c["name"] == "vesta")["env"]}
+    return app_sign_in(where, env["VESTA_OIDC_ISSUER"], env["VESTA_OIDC_CLIENT_ID"], address + "/api/auth/provider/callback", "openid email profile")
 
 
 def grafana_sign_in(where, owner):
@@ -229,6 +239,11 @@ check("ArgoCD: signs in with its own settings", status == 200, (status, at))
 check("ArgoCD: is told the name that argocd-rbac-cm goes by", sub == dex_name("0-385-28089-0", "mock"), sub)
 owner = find("ConfigMap", "argocd-rbac-cm", argocd)["data"]["policy.csv"]
 check("ArgoCD: only the owner is an admin", owner.split() == ["g,", dex_name("21208086", "github") + ",", "role:admin"], owner)
+
+status, at, sub = vesta_sign_in(where, VESTA)
+check("Vesta: signs in with its own settings, at the address from OpenBao", status == 200 and sub, (status, at))
+status, at, sub = vesta_sign_in(where, "https://vesta.someone-else.ts.net")
+check("Vesta: no other address gets an answer", status == 400 and not sub, (status, at))
 
 where = start(test, "someone-else@example.com")
 check("signed in, then taken off the list: refused", get(where, page, jar, forwarded=page)[0] != 202)

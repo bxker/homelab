@@ -1,6 +1,9 @@
 vesta:
   # Tailnet names, each its own Tailscale device: https://<name>.<tailnet>.ts.net.
   hostnames: [vesta]
+  # Signing in with GitHub or Google goes through Dex at auth.<domain> (infrastructure/sso). Keep
+  # equal to `domain` in home-domain/values.yaml.
+  domain: home.jacob.digital
   # Reminders and the 8am summary use this zone (IANA name)
   timeZone: America/Monterrey
   # Accounts, every household's documents and photos, notification keys

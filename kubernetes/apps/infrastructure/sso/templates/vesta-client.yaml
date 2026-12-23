@@ -1,0 +1,31 @@
+# For signing in to Vesta: the secret it shares with Dex (the other copy is in its own app,
+# workloads/vesta), and its address, from OpenBao secret/vesta (url).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: vesta-client
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    # Before the rest: until OpenBao has what this needs, the running Dex stays as it is.
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: openbao
+    kind: ClusterSecretStore
+  target:
+    name: vesta-client
+    creationPolicy: Owner
+    template:
+      data:
+        secret: {{ `"{{ printf \"vesta:%s\" .proxy_client_secret | sha256sum }}"` }}
+        url: {{ `"https://{{ .url | trim | trimPrefix \"https://\" | trimSuffix \"/\" }}"` }}
+  data:
+    - secretKey: proxy_client_secret
+      remoteRef:
+        key: sso
+        property: proxy_client_secret
+    - secretKey: url
+      remoteRef:
+        key: vesta
+        property: url

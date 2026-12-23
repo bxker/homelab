@@ -51,6 +51,11 @@ spec:
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
+      # Dex's public address only works on the tailnet. From here its name goes to Traefik's
+      # fixed address (infrastructure/traefik/values.yaml).
+      hostAliases:
+        - ip: 192.168.1.200
+          hostnames: [auth.{{ .Values.vesta.domain }}]
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000    # the image's user
@@ -92,7 +97,7 @@ spec:
       containers:
         - name: vesta
           # Renovate proposes new versions; each push to bxker/vesta's main makes one.
-          image: ghcr.io/bxker/vesta:2.0.0
+          image: ghcr.io/bxker/vesta:2.1.0
           env:
             - name: DATA_DIR
               value: /data
@@ -109,6 +114,16 @@ spec:
             # A backup to put back, once, at the next start (README). Empty: none.
             - name: VESTA_RESTORE
               value: {{ .Values.vesta.restore | quote }}
+            # A second way to sign in; everyone links it to their account themselves.
+            - name: VESTA_OIDC_ISSUER
+              value: https://auth.{{ .Values.vesta.domain }}
+            - name: VESTA_OIDC_NAME
+              value: GitHub or Google
+            - name: VESTA_OIDC_CLIENT_ID
+              value: vesta
+            - name: VESTA_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: vesta-client, key: secret }
           ports:
             - name: http
               containerPort: 8080
