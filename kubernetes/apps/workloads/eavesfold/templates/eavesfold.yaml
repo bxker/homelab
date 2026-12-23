@@ -6,10 +6,6 @@ kind: PersistentVolumeClaim
 metadata:
   name: eavesfold-data
   namespace: {{ .Release.Namespace }}
-  annotations:
-    # All of the household's data: never pruned or deleted with the app
-    # (Longhorn reclaim is Delete).
-    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   accessModes: ["ReadWriteOnce"]
   storageClassName: {{ .Values.eavesfold.storageClassName | quote }}
@@ -24,8 +20,6 @@ kind: PersistentVolumeClaim
 metadata:
   name: eavesfold-backups
   namespace: {{ .Release.Namespace }}
-  annotations:
-    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   accessModes: ["ReadWriteOnce"]
   storageClassName: {{ .Values.eavesfold.storageClassName | quote }}
