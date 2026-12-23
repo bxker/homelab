@@ -1,0 +1,26 @@
+# Traefik on the tailnet, as the device homelab-traefik. Its own Service, not annotations on
+# the chart's: the operator never gives an existing proxy a new sign-in key, so a proxy whose
+# device is gone stays off the tailnet until its Service is replaced.
+apiVersion: v1
+kind: Service
+metadata:
+  name: traefik-tailnet
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    tailscale.com/expose: "true"
+    tailscale.com/hostname: "homelab-traefik"
+    # The operator's default tag:k8s isn't allowed by this tailnet's policy.
+    tailscale.com/tags: "tag:k8s-operator"
+    tailscale.com/proxy-class: homelab-proxy
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: traefik
+    app.kubernetes.io/instance: {{ .Release.Name }}-{{ .Release.Namespace }}
+  ports:
+    - name: web
+      port: 80
+      targetPort: web
+    - name: websecure
+      port: 443
+      targetPort: websecure

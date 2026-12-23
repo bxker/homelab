@@ -9,11 +9,6 @@ traefik:
       # *.homelab.local to this IP: keep traefikIP in
       # adguard-home/values.yaml equal to it.
       metallb.io/loadBalancerIPs: 192.168.1.200
-      tailscale.com/expose: "true"
-      tailscale.com/hostname: "homelab-traefik"
-      # The operator's default tag:k8s isn't allowed by this tailnet's policy.
-      tailscale.com/tags: "tag:k8s-operator"
-      tailscale.com/proxy-class: homelab-proxy
 
   ports:
     web:
