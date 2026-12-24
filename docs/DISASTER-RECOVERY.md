@@ -78,7 +78,8 @@ unset KEY_ID KEY PASS
 
 It doesn't wait for OpenBao, so it works for OpenBao too.
 
-**Resume ArgoCD** once the app is back:
+**Resume ArgoCD** once the app is back, and once no other app is paused: app-of-apps turns the
+sync back on for every app it holds. With Seafile and Vesta both paused, resume after the last one.
 
 ```bash
 kubectl -n <app> delete pod/restore-<app> secret/restore-bucket
@@ -87,8 +88,8 @@ kubectl -n argocd get app app-of-apps <app> -o custom-columns=NAME:.metadata.nam
 ```
 
 Both show `map[prune:true selfHeal:true]` within a few minutes, and ArgoCD scales the app back up.
-If you ended app-of-apps' sync while pausing, `mise run sync` doesn't start a new one: run
-`argocd --core app sync app-of-apps` (namespace set as in
+If you ended app-of-apps' sync while pausing, `mise run sync` doesn't start a new one: once no
+other app is paused, run `argocd --core app sync app-of-apps` (namespace set as in
 [If app-of-apps looks stuck](GETTING-STARTED.md#if-app-of-apps-looks-stuck)).
 
 Each restore pod below runs restic as root, so the files get back their owners from the copy, and
