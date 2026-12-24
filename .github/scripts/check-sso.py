@@ -38,7 +38,9 @@ uid = lambda name: str(find("Deployment", name)["spec"]["template"]["spec"]["sec
 ASKED = urllib.parse.urlsplit(find("Middleware", "admins")["spec"]["forwardAuth"]["address"]).netloc
 domain = config["issuer"].removeprefix("https://auth.")
 SOMEONE = "kilgore@kilgore.trout"
-SIGNS_IN_ITSELF = {"auth", "login", "argocd", "grafana", "vesta"}   # the sign-in, and the apps tried below
+# The sign-in itself, the apps tried below, and two with their own accounts: OpenBao (vault) must open
+# without the sign-in, which needs its secrets, and Seafile's (files) sync apps can't pass it.
+SIGNS_IN_ITSELF = {"auth", "login", "argocd", "grafana", "vesta", "vault", "files"}
 COOKIE_KEY = secrets.token_hex(16)   # kept between starts, so an old login is still readable
 tmp = pathlib.Path(tempfile.mkdtemp())
 tmp.chmod(0o755)
