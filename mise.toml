@@ -111,7 +111,8 @@ interactive = true
 run = [
   '''
   echo "This destroys every VM in Terraform state, with all Longhorn data on them"
-  echo "(Seafile, MariaDB, OpenBao secrets, Grafana). There are no off-host backups."
+  echo "(Seafile, MariaDB, OpenBao secrets, Grafana). Only Vesta, OpenBao and Seafile"
+  echo "have copies in B2: docs/DISASTER-RECOVERY.md."
   printf "Type the cluster name (%s) to continue: " "$CLUSTER_NAME"
   read -r answer
   if [ "$answer" != "$CLUSTER_NAME" ]; then

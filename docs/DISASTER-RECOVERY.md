@@ -44,6 +44,8 @@ restic snapshots
 
 **Pick each restore by its snapshot ID**, the newest one from before the loss. Once a rebuilt
 cluster's nightly backups run, they add copies of the empty apps, and `latest` becomes one of those.
+Finish within a week: `forget --keep-daily 7` then drops the daily copies from before the loss, and
+only older weekly and monthly ones are left.
 
 ## Three steps every restore uses
 
@@ -85,6 +87,9 @@ kubectl -n argocd get app app-of-apps <app> -o custom-columns=NAME:.metadata.nam
 ```
 
 Both show `map[prune:true selfHeal:true]` within a few minutes, and ArgoCD scales the app back up.
+If you ended app-of-apps' sync while pausing, `mise run sync` doesn't start a new one: run
+`argocd --core app sync app-of-apps` (namespace set as in
+[If app-of-apps looks stuck](GETTING-STARTED.md#if-app-of-apps-looks-stuck)).
 
 Each restore pod below runs restic as root, so the files get back their owners from the copy, and
 `--delete` replaces whatever is on the volume with the copy. Check the namespace and the volume
@@ -97,12 +102,21 @@ Order: OpenBao first (the other apps need its secrets), then Seafile and Vesta.
 1. Rebuild: `mise run rebuild` destroys what's left of the VMs and makes new ones. If the VMs are
    already gone, `mise run cluster` instead. Then `mise run gitops`.
 2. Wait for app-of-apps to reach OpenBao (wave 4, after Longhorn in wave 3):
-   `kubectl -n openbao get pod openbao-0` shows it Running, sealed. **Don't run `mise run vault-init`.**
+   `kubectl -n openbao get pod openbao-0` shows it Running, sealed.
+   **Don't run `mise run vault-init`**, unless [OpenBao's copy can't be opened](#openbao).
 3. [Restore OpenBao](#openbao).
 4. Once you resume ArgoCD, External Secrets (wave 5) syncs by itself and the later waves follow.
    `kubectl get externalsecret -A` shows every one `SecretSynced`.
-5. Wait for the `backups` app (wave 11): `kubectl -n vesta get networkpolicy backup-egress` exists.
-   Vesta's restore needs it to reach B2.
+5. Apply the `backups` app yourself, so Vesta's restore can reach B2 through its `backup-egress`
+   NetworkPolicy. app-of-apps holds it (wave 11) behind Vesta, which can't start yet (see [Vesta](#vesta)):
+
+   ```bash
+   kubectl apply -f kubernetes/apps/infrastructure/backups/application.yaml
+   kubectl -n vesta get networkpolicy backup-egress    # exists once it has synced
+   ```
+
+   Don't sync app-of-apps by hand while Vesta is paused: that puts Vesta's Application back, with
+   its auto-sync on.
 6. [Restore Seafile](#seafile) and [Vesta](#vesta). They don't depend on each other.
 7. The next night, check that each `<app>-backup` log ends with `RESULT: <app> is backed up`.
 
@@ -112,6 +126,7 @@ Order: OpenBao first (the other apps need its secrets), then Seafile and Vesta.
   `workloads/vesta/values.yaml` ([its README](../kubernetes/apps/workloads/vesta/README.md)). Only if
   that volume is lost too, [restore it from B2](#vesta).
 - **OpenBao** or **Seafile:** the same steps as below. The restore replaces what's on the volume.
+  On the same cluster OpenBao doesn't need `mise run vault-setup` again (running it is harmless).
 
 ## OpenBao
 
@@ -163,15 +178,22 @@ Order: OpenBao first (the other apps need its secrets), then Seafile and Vesta.
    Secrets can't sign in to OpenBao until it runs.
 5. Resume ArgoCD for `openbao`.
 
+**If OpenBao's copy can't be opened** (no copy, or no keys for it), start a new OpenBao instead and
+type the secrets back in from the password manager: in step 2 of the rebuild, run
+`mise run vault-init` (save the new keys and root token), `mise run vault-unseal` and
+`mise run vault-setup`. Then `mise run vault-write` and put back every `secret/*` from
+[the table](#what-you-need-from-the-password-manager), as in
+[Step 6 of GETTING-STARTED](GETTING-STARTED.md#step-6-bootstrap-openbao-secrets-manager).
+
 ## Seafile
 
 1. Pause ArgoCD for `seafile` and give the restore the bucket (`app=seafile`), as above.
 2. Stop Seafile itself, so its volume is free. MariaDB keeps running: the database copy goes into it.
-   `kubectl -n seafile get deploy,statefulset` lists Seafile next to `seafile-mariadb` and
+   `kubectl -n seafile get deploy,statefulset` lists `seafile` next to `seafile-mariadb` and
    `seafile-memcached`:
 
    ```bash
-   kubectl -n seafile scale <kind>/<Seafile's name> --replicas=0
+   kubectl -n seafile scale deployment/seafile --replicas=0
    kubectl -n seafile wait --for=delete pod -l app=seafile --timeout=5m
    ```
 
@@ -214,7 +236,9 @@ Order: OpenBao first (the other apps need its secrets), then Seafile and Vesta.
    kubectl -n seafile logs -f restore-seafile -c load    # ends with RESULT: restored
    ```
 
-4. Resume ArgoCD for `seafile`, then sign in at `https://files.<home domain>` and open a library.
+4. Empty the cache, which still holds what the fresh Seafile saw:
+   `kubectl -n seafile rollout restart deployment/seafile-memcached`.
+5. Resume ArgoCD for `seafile`, then sign in at `https://files.<home domain>` and open a library.
 
 ## Vesta
 
