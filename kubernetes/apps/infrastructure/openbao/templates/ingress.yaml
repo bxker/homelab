@@ -1,18 +1,14 @@
+# https://vault.<domain>. Not behind the shared sign-in: that needs OpenBao's secrets, so
+# OpenBao must open without it, with its own login.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: openbao
   namespace: openbao
-  annotations:
-    cert-manager.io/cluster-issuer: homelab-ca
 spec:
   ingressClassName: traefik
-  tls:
-    - hosts:
-        - vault.homelab.local
-      secretName: openbao-tls
   rules:
-    - host: vault.homelab.local
+    - host: vault.{{ .Values.domain }}
       http:
         paths:
           - path: /

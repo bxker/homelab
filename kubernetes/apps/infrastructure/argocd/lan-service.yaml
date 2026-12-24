@@ -1,7 +1,7 @@
 # ArgoCD's UI at a home-network address (MetalLB homelab-static pin, see
 # metallb/templates/pool.yaml): http://192.168.1.204 on home Wi-Fi, and from anywhere
 # on the tailnet through the subnet router's 192.168.1.0/24 route, without
-# *.homelab.local DNS. ArgoCD keeps its own login; argocd-server's upstream
+# DNS. ArgoCD keeps its own login; argocd-server's upstream
 # NetworkPolicy already allows ingress. Plain HTTP (server.insecure): on the
 # tailnet it travels inside WireGuard; on home Wi-Fi it doesn't.
 apiVersion: v1

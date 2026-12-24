@@ -8,19 +8,11 @@ kube-prometheus-stack:
       existingSecret: grafana-admin
       userKey: admin-user
       passwordKey: admin-password
-    ingress:
-      enabled: true
-      ingressClassName: traefik
-      hosts: ["grafana.homelab.local"]
-      tls:
-        - secretName: grafana-tls
-          hosts: ["grafana.homelab.local"]
-      annotations:
-        cert-manager.io/cluster-issuer: homelab-ca
     # Sign in with GitHub through Dex (../sso). The domain is `domain` above. Only the owner gets
     # in, by GitHub account number as in argocd/argocd-rbac-cm.yaml; the admin login stays.
     grafana.ini:
       server:
+        domain: grafana.home.jacob.digital
         root_url: https://grafana.home.jacob.digital
       auth.generic_oauth:
         enabled: true

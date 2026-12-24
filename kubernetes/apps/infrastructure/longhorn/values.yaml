@@ -12,14 +12,3 @@ longhorn:
   persistence:
     defaultClass: true
     defaultClassReplicaCount: 2
-
-  ingress:
-    enabled: true
-    ingressClassName: traefik
-    host: longhorn.homelab.local
-    tls: true
-    tlsSecret: longhorn-tls
-    annotations:
-      cert-manager.io/cluster-issuer: homelab-ca
-      # Login from the ingress-auth app (the UI can delete volumes)
-      traefik.ingress.kubernetes.io/router.middlewares: longhorn-system-basic-auth@kubernetescrd

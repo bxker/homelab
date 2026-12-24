@@ -1,5 +1,5 @@
-# AdGuard Home's UI behind the shared sign-in (../sso). adguard.homelab.local on the home network
-# keeps the ingress-auth login, for when the sign-in is down.
+# AdGuard Home's UI behind the shared sign-in (../sso): it has no users of its own.
+# When the sign-in is down: kubectl port-forward.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

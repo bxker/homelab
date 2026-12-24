@@ -10,15 +10,16 @@ def check(name, cond, detail=""):
     ok.append(bool(cond)); print(f"{'PASS' if cond else 'FAIL'} {name} {detail}")
 MW = "traefik.ingress.kubernetes.io/router.middlewares"
 
+# Since #31 these are only on the home domain, behind the shared sign-in (sso) instead of basic-auth.
+sso = lambda d: re.search(rf"{MW}: \"?sso-admins@kubernetescrd\"?\s*$", d, re.M)
 lh = [d for d in docs(read("longhorn")) if kind(d, "Ingress")]
-check("AC1 Longhorn Ingress uses longhorn-system-basic-auth", lh and re.search(rf"{MW}: \"?longhorn-system-basic-auth@kubernetescrd", lh[0]))
-dash = [d for d in docs(read("traefik")) if kind(d, "IngressRoute") and "traefik-dashboard" in d]
-check("AC1 Traefik dashboard route uses basic-auth", dash and re.search(r"middlewares:\s+- name: basic-auth", dash[0]))
+check("AC1 every Longhorn Ingress uses sso-admins", lh and all(map(sso, lh)))
+dash = [d for d in docs(read("traefik")) if kind(d, "IngressRoute") and "api@internal" in d]
+check("AC1 every Traefik dashboard route uses the shared sign-in", dash and all(re.search(r"middlewares:\s+- name: admins\s", d) for d in dash))
 
 ag = docs(read("adguard"))
 ing = [d for d in ag if kind(d, "Ingress")]
-check("AC2 AdGuard Ingress adguard.homelab.local with adguard-basic-auth",
-      ing and "host: adguard.homelab.local" in ing[0] and re.search(rf"{MW}: \"?adguard-basic-auth@kubernetescrd", ing[0]))
+check("AC2 every AdGuard Ingress uses sso-admins", ing and all(map(sso, ing)))
 lb_ui = [d for d in ag if kind(d, "Service") and "type: LoadBalancer" in d and re.search(r"targetPort: 3000", d)]
 check("AC2 no LoadBalancer exposes AdGuard UI port 3000", not lb_ui)
 
