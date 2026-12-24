@@ -150,6 +150,7 @@ def seafile_data():
             break
         time.sleep(0.5)
     docker("exec", "-i", "check-mariadb", "mariadb", "-h127.0.0.1", "-uroot", "-pmade-up", text=sql)
+    docker("exec", "check-mariadb", "mkdir", "/var/lib/mysql/lost+found")   # every ext4 volume has one, and MariaDB takes it for a database
     return {"files": vol}
 
 
