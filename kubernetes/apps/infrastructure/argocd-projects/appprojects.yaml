@@ -29,6 +29,9 @@ spec:
     - { server: https://kubernetes.default.svc, namespace: sso }
     - { server: https://kubernetes.default.svc, namespace: tailscale }
     - { server: https://kubernetes.default.svc, namespace: traefik }
+    # Only for the backup jobs (backups), which run next to the volumes they copy
+    - { server: https://kubernetes.default.svc, namespace: seafile }
+    - { server: https://kubernetes.default.svc, namespace: vesta }
   clusterResourceWhitelist:
     - { group: "*", kind: "*" }
 ---

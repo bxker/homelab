@@ -22,7 +22,7 @@ and waits until it can.
   back to one, set `restore` in `values.yaml` to its name without `vesta-` (or `pino-`, for older ones) and `.tar.gz`
   (`2027-01-04`), and merge. Vesta backs up the current data first and restores only once. Then set
   it back to `""`. If there is no such backup, the pod's log lists the ones there are. Both volumes
-  are on the same Proxmox disk, so this doesn't replace the off-host VM backups
-  (docs/GETTING-STARTED.md, Step 8).
+  are on the same Proxmox disk, so `infrastructure/backups` also sends
+  the backups, encrypted, to a bucket outside the house.
 - **Updates:** Renovate opens a PR for each new version. To go back, revert that PR.
 - **Import:** use Import a file in the app (Family & settings).

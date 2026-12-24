@@ -1,0 +1,19 @@
+# A run that fails already alerts (KubeJobFailed). This is for runs that stop happening.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: backups
+  namespace: {{ .Release.Namespace }}
+  labels:
+    release: prometheus-stack    # what Prometheus picks rules by
+spec:
+  groups:
+    - name: backups
+      rules:
+        - alert: BackupTooOld
+          expr: time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~".+-backup"}) > 2 * 86400
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ `{{ $labels.cronjob }}` }} hasn't worked for two days"

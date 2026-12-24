@@ -72,6 +72,10 @@ jobs:
       - name: Shared sign-in lets in only who it should
         run: '"$RUNNER_TEMP/venv/bin/python" .github/scripts/check-sso.py "$RUNNER_TEMP/render"'
 
+      # Backs up and restores made-up data with the real jobs
+      - name: Backups can be restored
+        run: '"$RUNNER_TEMP/venv/bin/python" .github/scripts/check-backups.py "$RUNNER_TEMP/render"'
+
   tofu:
     runs-on: ubuntu-latest
     defaults:

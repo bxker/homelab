@@ -1,0 +1,200 @@
+"""Runs the rendered backup and restore-test jobs against a throwaway S3 server.
+
+usage: python3 .github/scripts/check-backups.py <render dir>   (needs PyYAML and docker)
+
+Each app gets made-up data, in the form the real one keeps it: a real OpenBao and a real MariaDB
+write theirs. Then its two jobs run with their own images, scripts, users and limits. The copy must
+come back, nothing readable may be in the bucket, and a wrong password or a damaged copy must fail.
+Exits 1 on the first surprise.
+"""
+import concurrent.futures
+import io
+import json
+import pathlib
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+
+import yaml
+
+
+class Loader(yaml.SafeLoader):
+    """SafeLoader that reads a bare `=` (used in some CRD enums) as a string, as in check-projects.py."""
+
+
+Loader.add_constructor("tag:yaml.org,2002:value", lambda loader, node: loader.construct_scalar(node))
+docs = [d for d in yaml.safe_load_all((pathlib.Path(sys.argv[1]) / "backups.yaml").read_text()) if d]
+find = lambda kind, ns, name: next(d for d in docs if (d["kind"], d["metadata"]["namespace"], d["metadata"]["name"]) == (kind, ns, name))
+S3 = "rclone/rclone:1.76.1"
+MARKER = "made-up-and-readable"   # in all the data, and so not allowed in the bucket
+tmp = pathlib.Path(tempfile.mkdtemp())
+made = []
+
+
+def docker(*args, check=True, text=None):
+    return subprocess.run(["docker", *args], check=check, capture_output=True, text=True, input=text)
+
+
+def check(what, good, detail=""):
+    print(("PASS " if good else "FAIL ") + what, "" if good else detail, flush=True)
+    if not good:
+        sys.exit(1)
+
+
+def volume(name):
+    docker("volume", "create", f"check-{name}")
+    made.append(("volume", "rm", "-f", f"check-{name}"))
+    return f"check-{name}"
+
+
+def clean():
+    for args in sorted(made, key=lambda a: ("rm", "network", "volume").index(a[0])):   # what uses the others first
+        docker(*args, check=False)
+
+
+def root(vol, script):
+    """Runs a script as root on a volume, to prepare it or to look into it."""
+    return docker("run", "--rm", "--user", "0", "--entrypoint", "sh", "-v", f"{vol}:/v", find_image("vesta"), "-c", script).stdout
+
+
+def find_image(app):
+    return pod(app, "backup")["containers"][0]["image"]
+
+
+def pod(app, job):
+    return find("CronJob", app, f"{app}-{job}")["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+
+
+def run(app, job, data, password="made-up"):
+    """The job's containers one after the other, as Kubernetes would. Returns whether it worked, and what it said."""
+    spec, said = pod(app, job), ""
+    scripts = tmp / app
+    scripts.mkdir(exist_ok=True)
+    scripts.chmod(0o755)
+    for name, text in find("ConfigMap", app, "backup-scripts")["data"].items():
+        (scripts / name).write_text(text)
+        (scripts / name).chmod(0o644)
+    at = {"scripts": str(scripts)}
+    for v in spec["volumes"]:
+        if "persistentVolumeClaim" in v:
+            at[v["name"]] = data[v["name"]]
+        elif "emptyDir" in v:
+            at[v["name"]] = volume(f"{app}-{v['name']}-{time.monotonic_ns()}")
+            root(at[v["name"]], "chmod 777 /v")
+    user = f"{spec['securityContext']['runAsUser']}:{spec['securityContext']['runAsGroup']}"
+    for c in spec.get("initContainers", []) + spec["containers"]:
+        caps = c["securityContext"]["capabilities"]
+        env = {e["name"]: e.get("value", "made-up") for e in c.get("env", [])}
+        if "envFrom" in c:
+            env |= {"AWS_ACCESS_KEY_ID": "made-up", "AWS_SECRET_ACCESS_KEY": "made-up-too", "RESTIC_PASSWORD": password,
+                    "RESTIC_REPOSITORY": f"s3:http://check-s3:9000/bucket/{app}"}
+        r = docker("run", "--rm", "--read-only", "--network", "check-backups", "--user", user, "--security-opt", "no-new-privileges",
+                   *[x for k in caps["drop"] for x in ("--cap-drop", k)], *[x for k in caps.get("add", []) for x in ("--cap-add", k)],
+                   *[x for k, v in env.items() for x in ("-e", f"{k}={v}")],
+                   *[x for m in c["volumeMounts"] for x in ("-v", f"{at[m['name']]}:{m['mountPath']}" + (":ro" if m.get("readOnly") else ""))],
+                   "--entrypoint", c["command"][0], c["image"], *c["command"][1:], check=False)
+        said += r.stdout + r.stderr
+        if r.returncode:
+            return False, said
+    return True, said
+
+
+def vesta_data():
+    """Its nightly archive and a photo, owned by the image's user."""
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w:gz") as t:
+        for name in ("accounts.json", "households/one/db.json"):
+            body = json.dumps({"note": MARKER}).encode()
+            info = tarfile.TarInfo(name)
+            info.size = len(body)
+            t.addfile(info, io.BytesIO(body))
+    (tmp / "vesta-2027-01-04.tar.gz").write_bytes(raw.getvalue())
+    vol = volume("vesta")
+    docker("run", "--rm", "--user", "0", "--entrypoint", "sh", "-v", f"{vol}:/v", "-v", f"{tmp}:/from:ro", find_image("vesta"), "-c",
+           f"cp /from/vesta-*.tar.gz /v/ && mkdir -p /v/photos && echo {MARKER} > /v/photos/a.jpg && chown -R 1000:1000 /v && chmod 600 /v/*.gz")
+    return {"backups": vol}
+
+
+def openbao_data():
+    """A real OpenBao, set up and with a secret in it, still running while it is copied."""
+    vol = volume("openbao")
+    root(vol, "chown 100:1000 /v && chmod 700 /v")
+    made.append(("rm", "-f", "check-openbao"))
+    docker("run", "-d", "--name", "check-openbao", "--user", "100:1000", "-v", f"{vol}:/openbao/data", "--entrypoint", "sh", pod("openbao", "restore-test")["containers"][0]["image"], "-c",
+           """printf 'storage "file" { path = "/openbao/data" }\nlistener "tcp" { address = "127.0.0.1:8200", tls_disable = true }\n' > /tmp/c.hcl; exec bao server -config=/tmp/c.hcl""")
+    bao = lambda *a, token="", ok=True: docker("exec", "-e", "BAO_ADDR=http://127.0.0.1:8200", "-e", f"BAO_TOKEN={token}", "check-openbao", "bao", *a, check=ok)
+    for _ in range(40):
+        if bao("status", ok=False).returncode == 2:
+            break
+        time.sleep(0.5)
+    keys = json.loads(bao("operator", "init", "-key-shares=1", "-key-threshold=1", "-format=json").stdout)
+    bao("operator", "unseal", keys["unseal_keys_b64"][0])
+    bao("secrets", "enable", "-path=secret", "kv-v2", token=keys["root_token"])
+    bao("kv", "put", "secret/x", f"note={MARKER}", token=keys["root_token"])
+    return {"bao": vol}
+
+
+def seafile_data():
+    """A real MariaDB under the name the job calls, and files that only root may read."""
+    vol = volume("seafile")
+    root(vol, f"mkdir -p /v/seafile && echo {MARKER} > /v/seafile/block && chown -R 12345 /v/seafile && chmod 600 /v/seafile/block")
+    made.append(("rm", "-f", "check-mariadb"))
+    docker("run", "-d", "--name", "check-mariadb", "--network", "check-backups", "--network-alias", "seafile-mariadb",
+           "-e", "MARIADB_ROOT_PASSWORD=made-up", pod("seafile", "restore-test")["containers"][0]["image"])
+    sql = f"""CREATE DATABASE ccnet_db; CREATE TABLE ccnet_db.EmailUser (email TEXT); INSERT INTO ccnet_db.EmailUser VALUES ('{MARKER}');
+              CREATE DATABASE seafile_db; CREATE TABLE seafile_db.Repo (id INT); INSERT INTO seafile_db.Repo VALUES (1), (2);"""
+    for _ in range(80):   # over the network, which its first, temporary start doesn't answer
+        if docker("exec", "check-mariadb", "mariadb", "-h127.0.0.1", "-uroot", "-pmade-up", "-e", "SELECT 1", check=False).returncode == 0:
+            break
+        time.sleep(0.5)
+    docker("exec", "-i", "check-mariadb", "mariadb", "-h127.0.0.1", "-uroot", "-pmade-up", text=sql)
+    return {"files": vol}
+
+
+APPS = {"vesta": (vesta_data, "households: 1, photos: 1"), "openbao": (openbao_data, "asks for its unseal keys"), "seafile": (seafile_data, "users: 1, libraries: 2")}
+
+
+def try_app(app):
+    data, says = APPS[app]
+    at = data()
+    good, said = run(app, "backup", at)
+    check(f"{app}: the backup works", good and f"RESULT: {app} is backed up" in said, said)
+    good, said = run(app, "backup", at)
+    check(f"{app}: and again, into the same place", good and "created restic repository" not in said, said)
+    good, said = run(app, "restore-test", {})
+    check(f"{app}: the copy can be restored", good and says in said, said)
+    good, said = run(app, "backup", at, password="wrong")
+    check(f"{app}: a wrong password stops it", not good, said)
+
+
+def alerts():
+    """Prometheus must pick the rule up, and its own rule for failed jobs must be there."""
+    text = (pathlib.Path(sys.argv[1]) / "prometheus-stack.yaml").read_text()
+    spec = next(d for d in yaml.load_all(text, Loader=Loader) if d and d["kind"] == "Prometheus")["spec"]
+    labels = find("PrometheusRule", "openbao", "backups")["metadata"]["labels"]
+    wanted = spec["ruleSelector"].get("matchLabels", {})
+    check("Prometheus picks up the alert", wanted.items() <= labels.items() and spec["ruleNamespaceSelector"] == {}, spec["ruleSelector"])
+    check("a failed job alerts as well", "alert: KubeJobFailed" in text)
+
+
+try:
+    check("every app is tried", {d["metadata"]["namespace"] for d in docs if d["kind"] == "CronJob"} == set(APPS))
+    alerts()
+    docker("network", "create", "check-backups")
+    made.append(("network", "rm", "check-backups"))
+    bucket = volume("bucket")
+    root(bucket, "mkdir /v/bucket")
+    made.append(("rm", "-f", "check-s3"))
+    docker("run", "-d", "--name", "check-s3", "--network", "check-backups", "-v", f"{bucket}:/data", S3, "serve", "s3", "--addr", ":9000", "--auth-key", "made-up,made-up-too", "/data")
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        for r in [pool.submit(try_app, app) for app in APPS]:
+            r.result()
+    check("nothing readable is in the bucket", root(bucket, f"grep -rl {MARKER} /v | wc -l").strip() == "0")
+    root(bucket, "for f in $(find /v/bucket/vesta/data -type f); do dd if=/dev/zero of=$f bs=1 count=64 conv=notrunc; done")
+    good, said = run("vesta", "restore-test", {})
+    check("a damaged copy fails the restore test", not good, said)
+finally:
+    clean()
+print("RESULT: PASS")
