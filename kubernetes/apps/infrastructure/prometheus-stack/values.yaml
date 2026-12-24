@@ -41,6 +41,9 @@ kube-prometheus-stack:
   prometheus:
     prometheusSpec:
       retention: 15d
+      # Whichever comes first. The volume is 10Gi: without a size cap a busy fortnight can fill it
+      # and leave Prometheus crash-looping (#97). Counts the WAL too, so keep it under the volume.
+      retentionSize: 8GB
       scrapeInterval: 30s
       storageSpec:
         volumeClaimTemplate:
