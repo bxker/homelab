@@ -26,8 +26,8 @@ kind: Service
 metadata:
   name: adguard-home-http
 spec:
-  # Reached through Traefik at adguard.homelab.local (templates/ingress.yaml),
-  # which requires the ingress-auth login. AdGuard itself has no users.
+  # Reached through Traefik (templates/ui-door.yaml), which requires the shared
+  # sign-in. AdGuard itself has no users.
   type: ClusterIP
   selector:
     app: adguard-home

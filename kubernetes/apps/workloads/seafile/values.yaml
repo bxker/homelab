@@ -8,7 +8,9 @@ seafile:
         size: 20Gi
     env:
       INIT_SEAFILE_ADMIN_EMAIL: "admin@homelab.local"
-      SEAFILE_SERVER_HOSTNAME: "files.homelab.local"
+      # files.<`domain` in home-domain/values.yaml>. The Ingress uses it too. A running pod only
+      # reads it when it starts: restart Seafile after a change.
+      SEAFILE_SERVER_HOSTNAME: "files.home.jacob.digital"
       TIME_ZONE: "America/New_York"
       DB_HOST: "seafile-mariadb"
   service:

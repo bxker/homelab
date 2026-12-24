@@ -1,5 +1,4 @@
-# Grafana, which signs in with GitHub itself (values.yaml). Its admin login works here too, and
-# at grafana.homelab.local on the home network.
+# Grafana, which signs in with GitHub itself (values.yaml). Its admin login works here too.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

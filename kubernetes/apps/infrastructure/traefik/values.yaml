@@ -36,9 +36,4 @@ traefik:
 
   ingressRoute:
     dashboard:
-      enabled: true
-      matchRule: Host(`traefik.homelab.local`)
-      # Internal entrypoint only (reach it with kubectl port-forward);
-      # login from the ingress-auth app as well.
-      middlewares:
-        - name: basic-auth
+      enabled: false   # templates/dashboard-door.yaml instead

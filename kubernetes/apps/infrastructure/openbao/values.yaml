@@ -1,3 +1,6 @@
+# Keep equal to `domain` in home-domain/values.yaml
+domain: home.jacob.digital
+
 openbao:
   global:
     enabled: true

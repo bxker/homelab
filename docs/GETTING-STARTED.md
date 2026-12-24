@@ -142,14 +142,10 @@ mise run argocd-ui
 
 # Traefik is pinned to 192.168.1.200 (see IP Address Plan)
 kubectl get svc -n traefik
-# Point your router's DHCP DNS at AdGuard (192.168.1.201) so *.homelab.local
-# resolves everywhere, and add a SECONDARY DNS outside the cluster (the router
-# itself or 1.1.1.1) so the LAN still resolves while the cluster is down.
-# (*.homelab.local only resolves through AdGuard.) Or add entries to /etc/hosts:
-#   192.168.1.200  grafana.homelab.local
-#   192.168.1.200  files.homelab.local
-#   192.168.1.200  longhorn.homelab.local
-#   192.168.1.200  adguard.homelab.local
+# To use AdGuard at home, point your router's DHCP DNS at it (192.168.1.201), and add
+# a SECONDARY DNS outside the cluster (the router itself or 1.1.1.1) so the LAN still
+# resolves while the cluster is down.
+# The apps get their addresses in "Home domain" below.
 ```
 
 ## Step 6: Bootstrap OpenBao (Secrets Manager)
@@ -169,7 +165,8 @@ mise run vault-setup
 ```
 
 OpenBao seals itself whenever its pod restarts. Away from home, unseal it and write secrets in its
-web page, on any device with Tailscale on: `https://vault.<tailnet>.ts.net`.
+web page, on any device with Tailscale on: `https://vault.<domain>`, or `https://vault.<tailnet>.ts.net`,
+which works without Traefik.
 
 On a fresh cluster ArgoCD waits at wave 4. OpenBao is expected to report Progressing until it is
 initialized and unsealed. After `mise run vault-unseal`, External Secrets (wave 5) syncs on its own.
@@ -215,7 +212,7 @@ Cloudflare (`kubernetes/apps/infrastructure/home-domain`). Nothing is opened to 
 
 2. In Tailscale's admin console, copy the address of the device `homelab-traefik` (100.x.y.z).
    In Cloudflare, add an **A** record named `*.home` with that address, set to **DNS only**. Anyone
-   can look the address up, but only your tailnet can reach it.
+   can look the address up, but only your tailnet can reach it: Tailscale has to be on at home too.
 3. Set `domain` in `home-domain/values.yaml` and commit.
 4. Check: `kubectl -n traefik get certificate wildcard-home` turns Ready within a few minutes. If it
    doesn't, `kubectl -n traefik describe certificaterequest,order,challenge` says why.
@@ -247,7 +244,8 @@ domain first. Dex says who signed in, and oauth2-proxy lets in only the emails o
    on, also where it was already signed in. The client secrets need a restart:
    `kubectl -n sso rollout restart deploy`.
 4. Set `domain` in the `values.yaml` of `sso`, `prometheus-stack` (also in its `grafana.ini`), `longhorn`,
-   `adguard-home`, `traefik` and `vesta`, and in `argocd/`, and commit.
+   `adguard-home`, `traefik`, `openbao` and `vesta`, Seafile's `SEAFILE_SERVER_HOSTNAME`, and in `argocd/`,
+   and commit.
 5. Check: `https://longhorn.<domain>` asks you to sign in, and refuses an account that isn't on the
    list. Turn on two-step sign-in for every account on it.
 
@@ -257,11 +255,12 @@ domain first. Dex says who signed in, and oauth2-proxy lets in only the emails o
 | `grafana` | The owner, by GitHub account number (`prometheus-stack/values.yaml`), or its admin login |
 | `vesta` | Whoever linked their Vesta account in the app, or its password |
 | `argocd` | The owner, by GitHub account number (`argocd/argocd-rbac-cm.yaml`), or its `admin` login; nobody else sees anything |
+| `vault`, `files` | Their own logins (OpenBao, Seafile) |
 
 OpenBao stays off it on purpose: the sign-in needs OpenBao's secrets, so it must open without it.
 
-If signing in breaks, the tools are still there: `kubectl port-forward`, and their
-`*.homelab.local` names at home, with their own logins.
+If signing in breaks, ArgoCD's and Grafana's admin logins still work. For the others, use
+`kubectl port-forward`: it needs the kubeconfig, so your own computer.
 
 ### Signal alerts
 
@@ -351,17 +350,11 @@ nodes and hostNetwork pods can still reach these APIs.
 
 ### Admin UIs behind the shared login
 
-Until `secret/ingress-auth` exists these routes are refused (404), never served without a login.
+Longhorn, AdGuard Home and the Traefik dashboard (`https://traefik.<domain>/dashboard/`) have no login
+of their own. Until `sso` is synced these routes are refused (404), never served without a sign-in.
 
-| UI | URL |
-|---|---|
-| Longhorn | https://longhorn.homelab.local |
-| AdGuard Home | https://adguard.homelab.local |
-| Traefik dashboard | internal only: `kubectl -n traefik port-forward deploy/traefik 9000:9000`, add `127.0.0.1 traefik.homelab.local` to `/etc/hosts`, open http://traefik.homelab.local:9000/dashboard/ |
-
-To protect another UI, add its namespace to `kubernetes/apps/infrastructure/ingress-auth/values.yaml`
-and annotate its Ingress with
-`traefik.ingress.kubernetes.io/router.middlewares: <namespace>-basic-auth@kubernetescrd`.
+To protect another UI, give its Ingress a host under the domain and annotate it with
+`traefik.ingress.kubernetes.io/router.middlewares: sso-admins@kubernetescrd`.
 
 ### Check that Longhorn can use every node
 
@@ -522,9 +515,9 @@ Things to know:
 | 192.168.1.101   | k3s-worker-1             |
 | 192.168.1.102   | k3s-worker-2             |
 | .200–.209       | MetalLB `homelab-static`: pinned only, never auto-assigned |
-| 192.168.1.200   | Traefik (all `*.homelab.local` Ingresses) |
+| 192.168.1.200   | Traefik |
 | 192.168.1.201   | AdGuard Home DNS (2 replicas): set as the router's DHCP DNS server, with a secondary outside the cluster |
-| 192.168.1.204   | ArgoCD UI (`http://`, own login), for when `*.homelab.local` doesn't resolve (away from home) |
+| 192.168.1.204   | ArgoCD UI (`http://`, own login), for when Traefik or DNS doesn't work |
 | .210–.250       | MetalLB `homelab-pool`: any other LoadBalancer |
 
 To pin another Service, pick a free IP in .200–.209, add the annotation
