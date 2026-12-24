@@ -256,7 +256,7 @@ domain first. Dex says who signed in, and oauth2-proxy lets in only the emails o
 | `longhorn`, `adguard`, `traefik` | The emails in `admins` |
 | `grafana` | The owner, by GitHub account number (`prometheus-stack/values.yaml`), or its admin login |
 | `vesta` | Whoever linked their Vesta account in the app, or its password |
-| `argocd` | The owner, by GitHub account number (`argocd/argocd-rbac-cm.yaml`), or its `admin` login; everyone else can only look |
+| `argocd` | The owner, by GitHub account number (`argocd/argocd-rbac-cm.yaml`), or its `admin` login; nobody else sees anything |
 
 OpenBao stays off it on purpose: the sign-in needs OpenBao's secrets, so it must open without it.
 

@@ -241,7 +241,9 @@ check("a changed cookie isn't", get(where, page, {k: v[:-6] + "AAAAAA" for k, v 
 status, at, sub = argocd_sign_in(where)
 check("ArgoCD: signs in with its own settings", status == 200, (status, at))
 check("ArgoCD: is told the name that argocd-rbac-cm goes by", sub == dex_name("0-385-28089-0", "mock"), sub)
-owner = find("ConfigMap", "argocd-rbac-cm", argocd)["data"]["policy.csv"]
+rbac, cm = find("ConfigMap", "argocd-rbac-cm", argocd)["data"], find("ConfigMap", "argocd-cm", argocd)["data"]
+check("ArgoCD: nothing to see without a login, or as someone else", cm.get("users.anonymous.enabled") == "false" and not rbac.get("policy.default"), (cm, rbac))
+owner = rbac["policy.csv"]
 check("ArgoCD: only the owner is an admin", owner.split() == ["g,", dex_name("21208086", "github") + ",", "role:admin"], owner)
 
 status, at, sub = vesta_sign_in(where)
