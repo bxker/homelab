@@ -50,4 +50,4 @@ restic restore latest --target ./restored
   (see its README).
 - **Seafile:** `restored/data/files` is `/shared`; load `restored/data/database/all.sql` into MariaDB.
 
-The full guide for a lost server is #23.
+The step-by-step guide, for a lost cluster too, is [docs/DISASTER-RECOVERY.md](../../../../docs/DISASTER-RECOVERY.md).

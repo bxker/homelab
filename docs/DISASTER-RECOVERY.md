@@ -1,0 +1,306 @@
+# Disaster recovery
+
+How to bring the apps back from the nightly copies outside the house (#23). Today that covers
+**Vesta, OpenBao and Seafile**: `infrastructure/backups` encrypts each with restic and sends it to
+its own repository in a Backblaze B2 bucket. Anything else on a Longhorn volume comes back empty.
+
+Not written yet: restoring a VM from Proxmox Backup Server, a lost Proxmox host, etcd snapshots
+(#20), and Terraform state and the CA key (#21). See [Still to write](#still-to-write).
+
+Every step below is a plan until the owner has run it once: see [Tests](#tests).
+
+## What you need from the password manager
+
+Keep every value here in the password manager, never in this repo. If the server is gone, so is
+OpenBao, and with it every `secret/*`.
+
+| What | Used by | Where it comes from |
+|---|---|---|
+| B2 key ID, application key, endpoint, bucket | reading the copies | `secret/b2` ([backups README](../kubernetes/apps/infrastructure/backups/README.md#setup)) |
+| `restic_password` | opening the copies. **Without it nobody can read them** | `secret/b2` |
+| OpenBao unseal keys (2 of 3) and root token | `mise run vault-unseal`, `mise run vault-setup`, opening a restored OpenBao | printed once by `mise run vault-init` |
+| `secret/*` values (`tailscale`, `seafile`, `grafana`, `ingress-auth`, `signal`, `sso`, `cloudflare`, `b2`) | the apps, through External Secrets | OpenBao. They come back with OpenBao's copy; the password manager is for when that copy can't be opened |
+| Proxmox URL, API token, node name | `mise run infra` | `.env` (`PROXMOX_URL`, `PROXMOX_API_TOKEN`, `PROXMOX_NODE`) |
+| Proxmox Backup Server settings | `mise run configure` | `.env` (`PBS_SERVER`, `PBS_DATASTORE`, `PBS_USER`, `PBS_PASSWORD`, `PBS_FINGERPRINT`) |
+| SSH key | Terraform puts the public half on the VMs, Ansible logs in with it | your workstation; public half in `terraform.tfvars` (`ssh_public_key`) |
+| Terraform state passphrase | nothing yet | #21 |
+
+A copy of OpenBao opens only with the unseal keys it had when it was made. If you ever run
+`vault-init` again, keep the old keys for six months: that's how long monthly copies are kept.
+
+## Read the copies from any computer
+
+This needs nothing from the cluster, so it's the first check when something is gone. With restic
+installed:
+
+```bash
+export AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=… RESTIC_PASSWORD=…
+export RESTIC_REPOSITORY=s3:https://<endpoint>/<bucket>/<app>   # <app>: vesta, openbao or seafile
+restic snapshots
+```
+
+`<endpoint>` is the value without `https://`, such as `s3.<region>.backblazeb2.com`. Kept: 7 daily,
+4 weekly and 6 monthly copies.
+
+**Pick each restore by its snapshot ID**, the newest one from before the loss. Once a rebuilt
+cluster's nightly backups run, they add copies of the empty apps, and `latest` becomes one of those.
+
+## Three steps every restore uses
+
+**Pause ArgoCD for the app.** ArgoCD undoes any change it doesn't know about, so first stop
+app-of-apps (it would put the app's sync back), then the app:
+
+```bash
+kubectl -n argocd patch app app-of-apps --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
+kubectl -n argocd patch app <app> --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
+```
+
+If `kubectl -n argocd get app <app> -o jsonpath='{.spec.syncPolicy.automated}'` prints something
+again a minute later, app-of-apps had a sync running: end it as in
+[If app-of-apps looks stuck](GETTING-STARTED.md#if-app-of-apps-looks-stuck), and patch the app again.
+
+**Give the restore the bucket.** In the app's namespace, a Secret only for the restore, typed from
+the password manager:
+
+```bash
+app=<app>
+read -rp 'B2 key ID: ' KEY_ID; read -rsp 'B2 application key: ' KEY; echo
+read -rsp 'restic_password: ' PASS; echo
+read -rp 'Endpoint (no https://): ' ENDPOINT; read -rp 'Bucket: ' BUCKET
+kubectl -n "$app" create secret generic restore-bucket \
+  --from-literal=AWS_ACCESS_KEY_ID="$KEY_ID" --from-literal=AWS_SECRET_ACCESS_KEY="$KEY" \
+  --from-literal=RESTIC_PASSWORD="$PASS" \
+  --from-literal=RESTIC_REPOSITORY="s3:https://$ENDPOINT/$BUCKET/$app"
+unset KEY_ID KEY PASS
+```
+
+It doesn't wait for OpenBao, so it works for OpenBao too.
+
+**Resume ArgoCD** once the app is back:
+
+```bash
+kubectl -n <app> delete pod/restore-<app> secret/restore-bucket
+mise run sync   # puts app-of-apps' own sync back; app-of-apps then puts the app's back
+kubectl -n argocd get app app-of-apps <app> -o custom-columns=NAME:.metadata.name,AUTO:.spec.syncPolicy.automated
+```
+
+Both show `map[prune:true selfHeal:true]` within a few minutes, and ArgoCD scales the app back up.
+
+Each restore pod below runs restic as root, so the files get back their owners from the copy, and
+`--delete` replaces whatever is on the volume with the copy. Check the namespace and the volume
+before you apply one.
+
+## The cluster is lost, the Proxmox host is fine
+
+Order: OpenBao first (the other apps need its secrets), then Seafile and Vesta.
+
+1. Rebuild: `mise run rebuild` destroys what's left of the VMs and makes new ones. If the VMs are
+   already gone, `mise run cluster` instead. Then `mise run gitops`.
+2. Wait for app-of-apps to reach OpenBao (wave 4, after Longhorn in wave 3):
+   `kubectl -n openbao get pod openbao-0` shows it Running, sealed. **Don't run `mise run vault-init`.**
+3. [Restore OpenBao](#openbao).
+4. Once you resume ArgoCD, External Secrets (wave 5) syncs by itself and the later waves follow.
+   `kubectl get externalsecret -A` shows every one `SecretSynced`.
+5. Wait for the `backups` app (wave 11): `kubectl -n vesta get networkpolicy backup-egress` exists.
+   Vesta's restore needs it to reach B2.
+6. [Restore Seafile](#seafile) and [Vesta](#vesta). They don't depend on each other.
+7. The next night, check that each `<app>-backup` log ends with `RESULT: <app> is backed up`.
+
+## One app's data is lost, the cluster is fine
+
+- **Vesta:** first try its own nightly backups on the `vesta-backups` volume: set `restore` in
+  `workloads/vesta/values.yaml` ([its README](../kubernetes/apps/workloads/vesta/README.md)). Only if
+  that volume is lost too, [restore it from B2](#vesta).
+- **OpenBao** or **Seafile:** the same steps as below. The restore replaces what's on the volume.
+
+## OpenBao
+
+1. Pause ArgoCD for `openbao` and give the restore the bucket (`app=openbao`), as above.
+2. Stop OpenBao, so its volume is free:
+
+   ```bash
+   kubectl -n openbao scale statefulset openbao --replicas=0
+   kubectl -n openbao wait --for=delete pod/openbao-0 --timeout=5m
+   ```
+
+3. Restore the copy onto its volume, `data-openbao-0` (the copy's `data/bao` is all of
+   `/openbao/data`). Put the snapshot ID in `SNAPSHOT`:
+
+   ```bash
+   kubectl apply -f - <<'EOF'
+   apiVersion: v1
+   kind: Pod
+   metadata:
+     name: restore-openbao
+     namespace: openbao
+     labels: { app: backup }
+   spec:
+     restartPolicy: Never
+     containers:
+       - name: restore
+         image: restic/restic:0.20.0
+         command: ["sh", "-c", 'restic restore "$SNAPSHOT:/data/bao" --target /target --delete && echo "RESULT: restored"']
+         envFrom: [{ secretRef: { name: restore-bucket } }]
+         env:
+           - { name: SNAPSHOT, value: "<snapshot ID>" }
+           - { name: RESTIC_CACHE_DIR, value: /tmp/cache }
+         volumeMounts: [{ name: target, mountPath: /target }]
+     volumes:
+       - { name: target, persistentVolumeClaim: { claimName: data-openbao-0 } }
+   EOF
+   kubectl -n openbao logs -f restore-openbao    # ends with RESULT: restored
+   ```
+
+4. Start it, and open it with the **old** keys and root token:
+
+   ```bash
+   kubectl -n openbao scale statefulset openbao --replicas=1
+   mise run vault-unseal   # its status shows Initialized true, Sealed false
+   mise run vault-setup
+   ```
+
+   `vault-setup` is needed again: the copy still holds the old cluster's CA and token, so External
+   Secrets can't sign in to OpenBao until it runs.
+5. Resume ArgoCD for `openbao`.
+
+## Seafile
+
+1. Pause ArgoCD for `seafile` and give the restore the bucket (`app=seafile`), as above.
+2. Stop Seafile itself, so its volume is free. MariaDB keeps running: the database copy goes into it.
+   `kubectl -n seafile get deploy,statefulset` lists Seafile next to `seafile-mariadb` and
+   `seafile-memcached`:
+
+   ```bash
+   kubectl -n seafile scale <kind>/<Seafile's name> --replicas=0
+   kubectl -n seafile wait --for=delete pod -l app=seafile --timeout=5m
+   ```
+
+3. Restore the files onto `seafile-data` (the copy's `data/files` is all of `/shared`), and load the
+   database copy (`data/database/all.sql`, every database) into `seafile-mariadb`. Its root password
+   is the one from before, since it came back with OpenBao:
+
+   ```bash
+   kubectl apply -f - <<'EOF'
+   apiVersion: v1
+   kind: Pod
+   metadata:
+     name: restore-seafile
+     namespace: seafile
+     labels: { app: backup }
+   spec:
+     restartPolicy: Never
+     initContainers:
+       - name: fetch
+         image: restic/restic:0.20.0
+         command: ["sh", "-c", 'restic restore "$SNAPSHOT:/data/files" --target /target --delete && restic restore "$SNAPSHOT:/data/database" --target /database']
+         envFrom: [{ secretRef: { name: restore-bucket } }]
+         env:
+           - { name: SNAPSHOT, value: "<snapshot ID>" }
+           - { name: RESTIC_CACHE_DIR, value: /tmp/cache }
+         volumeMounts: [{ name: target, mountPath: /target }, { name: database, mountPath: /database }]
+     containers:
+       - name: load
+         image: mariadb:11.4
+         command: ["bash", "-c", 'mariadb -h seafile-mariadb -uroot < /database/all.sql && mariadb -h seafile-mariadb -uroot -e "FLUSH PRIVILEGES" && echo "RESULT: restored"']
+         env:
+           - name: MYSQL_PWD
+             valueFrom: { secretKeyRef: { name: seafile-mariadb-secret, key: MARIADB_ROOT_PASSWORD } }
+         volumeMounts: [{ name: database, mountPath: /database }]
+     volumes:
+       - { name: target, persistentVolumeClaim: { claimName: seafile-data } }
+       - { name: database, emptyDir: {} }
+   EOF
+   kubectl -n seafile logs -f restore-seafile -c fetch
+   kubectl -n seafile logs -f restore-seafile -c load    # ends with RESULT: restored
+   ```
+
+4. Resume ArgoCD for `seafile`, then sign in at `https://files.<home domain>` and open a library.
+
+## Vesta
+
+The copy holds the `vesta-backups` volume: Vesta's nightly archives and every photo. Vesta then puts
+one archive back itself, as its README describes.
+
+On a rebuilt cluster Vesta doesn't start on its own yet: until the move from `pino` is finished, its
+`fetch-old-data` step waits for the old volumes whenever `vesta-data` has no `accounts.json`. So the
+restore also puts the newest archive's `accounts.json` there. Vesta's own restore then replaces it
+with the whole archive.
+
+1. Pause ArgoCD for `vesta` and give the restore the bucket (`app=vesta`), as above.
+2. Stop Vesta: `kubectl -n vesta scale deployment vesta --replicas=0`, then
+   `kubectl -n vesta wait --for=delete pod -l app=vesta --timeout=5m`.
+3. Restore. The pod is labelled `app: backup`, so the backups app's NetworkPolicy lets it reach B2:
+
+   ```bash
+   kubectl apply -f - <<'EOF'
+   apiVersion: v1
+   kind: Pod
+   metadata:
+     name: restore-vesta
+     namespace: vesta
+     labels: { app: backup }
+   spec:
+     restartPolicy: Never
+     containers:
+       - name: restore
+         image: restic/restic:0.20.0
+         command:
+           - sh
+           - -c
+           - |
+             set -eu
+             restic restore "$SNAPSHOT:/data/backups" --target /backups --delete
+             newest=$(ls /backups/vesta-????-??-??.tar.gz | tail -n 1)
+             if [ ! -e /data/accounts.json ]; then
+               mkdir /tmp/newest
+               tar -xzf "$newest" -C /tmp/newest
+               cp /tmp/newest/accounts.json /data/accounts.json
+               chown 1000:1000 /data/accounts.json
+             fi
+             name=${newest##*/vesta-}
+             echo "RESULT: restored. In values.yaml: restore: \"${name%.tar.gz}\""
+         envFrom: [{ secretRef: { name: restore-bucket } }]
+         env:
+           - { name: SNAPSHOT, value: "<snapshot ID>" }
+           - { name: RESTIC_CACHE_DIR, value: /tmp/cache }
+         volumeMounts: [{ name: backups, mountPath: /backups }, { name: data, mountPath: /data }]
+     volumes:
+       - { name: backups, persistentVolumeClaim: { claimName: vesta-backups } }
+       - { name: data, persistentVolumeClaim: { claimName: vesta-data } }
+   EOF
+   kubectl -n vesta logs -f restore-vesta
+   ```
+
+4. Set `restore` in `kubernetes/apps/workloads/vesta/values.yaml` to the value the log ends with, and
+   merge. ArgoCD is still paused for Vesta, so nothing deploys yet.
+5. Resume ArgoCD for `vesta`. Vesta starts, backs up what's there first, and puts the archive back.
+   Sign in at `https://vesta.<home domain>`, then set `restore` back to `""` and merge.
+
+## Tests
+
+Every three months:
+
+- [ ] In ArgoCD, open the `backups` app and run each `<app>-restore-test` CronJob (**Create Job** in
+      its menu, or `kubectl -n <app> create job --from=cronjob/<app>-restore-test <app>-restore-test-$(date +%F)`).
+      Each log ends with `RESULT: … can be restored`.
+- [ ] From a computer outside the cluster, `restic snapshots` works for all three repositories with
+      the values from the password manager.
+- [ ] The password manager still holds everything in [the table](#what-you-need-from-the-password-manager),
+      and the unseal keys open OpenBao today.
+- [ ] Once a year, or after a change to this guide: restore one app for real, as above, and fix
+      whatever step didn't match.
+
+The restore tests can't open OpenBao's copy (that needs the unseal keys) and check Seafile's files
+without unpacking them, so only a real restore proves those.
+
+| Date | What was tested | Result |
+|---|---|---|
+| | | |
+
+## Still to write
+
+- One VM lost: restore it from Proxmox Backup Server (Step 8 of
+  [GETTING-STARTED](GETTING-STARTED.md#step-8-vm-backups-proxmox-backup-server)).
+- The Proxmox host lost: reinstall Proxmox VE, add Proxmox Backup Server back, restore the VMs.
+- etcd snapshots to B2 (#20), Terraform state and the CA key (#21), and unsealing without typing
+  keys (#32).
