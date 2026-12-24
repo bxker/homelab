@@ -1,0 +1,29 @@
+timeZone: America/Monterrey
+image: restic/restic:0.20.0
+# What to copy. The key is the app's name and namespace. `pod` finds the pod that has the volumes:
+# they attach to one node at a time, so the copy runs on the same one.
+apps:
+  vesta:
+    schedule: "30 3 * * *"    # Vesta writes its own backup at 3:00
+    user: 1000
+    group: 1000
+    pod: { app: vesta }
+    volumes:
+      backups: vesta-backups    # its nightly archives (30 days) and every photo
+  openbao:
+    schedule: "0 4 * * *"
+    user: 100
+    group: 1000
+    pod: { app.kubernetes.io/name: openbao, component: server }
+    volumes:
+      bao: data-openbao-0
+  seafile:
+    schedule: "30 4 * * *"
+    user: 0    # Seafile's files belong to root
+    group: 0
+    pod: { app: seafile }
+    volumes:
+      files: seafile-data
+# To try a restored copy. Keep equal to what the apps run.
+openbaoImage: quay.io/openbao/openbao:2.5.5
+mariadbImage: mariadb:11.4

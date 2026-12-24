@@ -509,7 +509,8 @@ Things to know:
   UI (Storage → local → Backups) to free the disk.
 - Restore one VM: PBS storage → Backups → pick the VM and snapshot → Restore. Restoring a k3s node
   brings it back with its Longhorn data; see the disaster recovery runbook once it exists (#23).
-- Application-level backups (Longhorn volumes, databases, etcd) are separate (#20).
+- Vesta, OpenBao and Seafile also go to B2 every night, encrypted: `kubernetes/apps/infrastructure/backups/README.md`.
+  etcd is separate (#20).
 
 ## IP Address Plan
 

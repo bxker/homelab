@@ -1,0 +1,173 @@
+# For each app: its keys to the bucket, the nightly copy, and a test that restores the newest one.
+# In ArgoCD, "Create Job" in either CronJob's menu runs it right away.
+{{- range $app, $a := .Values.apps }}
+---
+# The bucket and its keys, from OpenBao secret/b2. Everything is encrypted with restic_password
+# before it leaves, so a copy is worth nothing without it: keep it outside OpenBao too (README.md).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: backup-bucket
+  namespace: {{ $app }}
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: openbao
+    kind: ClusterSecretStore
+  target:
+    name: backup-bucket
+    creationPolicy: Owner
+    template:
+      data:
+        AWS_ACCESS_KEY_ID: {{ `"{{ .key_id | trim }}"` }}
+        AWS_SECRET_ACCESS_KEY: {{ `"{{ .key | trim }}"` }}
+        RESTIC_PASSWORD: {{ `"{{ .restic_password | trim }}"` }}
+        RESTIC_REPOSITORY: {{ printf `"s3:https://{{ .endpoint | trim | trimPrefix \"https://\" | trimSuffix \"/\" }}/{{ .bucket | trim }}/%s"` $app }}
+  data:
+    - { secretKey: key_id, remoteRef: { key: b2, property: AWS_ACCESS_KEY_ID } }
+    - { secretKey: key, remoteRef: { key: b2, property: AWS_SECRET_ACCESS_KEY } }
+    - { secretKey: endpoint, remoteRef: { key: b2, property: AWS_ENDPOINTS } }
+    - { secretKey: bucket, remoteRef: { key: b2, property: bucket } }
+    - { secretKey: restic_password, remoteRef: { key: b2, property: restic_password } }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backup-scripts
+  namespace: {{ $app }}
+data:
+  {{- range $f := list "backup.sh" "fetch.sh" "dump.sh" (printf "try-%s.sh" $app) }}
+  {{ $f }}: |
+    {{- $.Files.Get (printf "files/%s" $f) | nindent 4 }}
+  {{- end }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $app }}-backup
+  namespace: {{ $app }}
+spec:
+  schedule: {{ $a.schedule | quote }}
+  timeZone: {{ $.Values.timeZone }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 21600
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 21600
+      ttlSecondsAfterFinished: 259200
+      template:
+        metadata:
+          labels: { app: backup }
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels: {{ toJson $a.pod }}
+          securityContext:
+            runAsUser: {{ $a.user }}
+            runAsGroup: {{ $a.group }}
+            seccompProfile: { type: RuntimeDefault }
+          {{- if eq $app "seafile" }}
+          initContainers:
+            - name: dump
+              image: {{ $.Values.mariadbImage }}
+              command: ["bash", "/scripts/dump.sh"]
+              env:
+                - name: MYSQL_PWD
+                  valueFrom:
+                    secretKeyRef: { name: seafile-mariadb-secret, key: MARIADB_ROOT_PASSWORD }
+              securityContext: {{ include "backups.locked" $a }}
+              volumeMounts:
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+                - { name: database, mountPath: /database }
+              resources: {{ include "backups.resources" $ }}
+          {{- end }}
+          containers:
+            - name: backup
+              image: {{ $.Values.image }}
+              command: ["sh", "/scripts/backup.sh"]
+              {{- include "backups.restic" $app | nindent 14 }}
+              securityContext: {{ include "backups.locked" $a }}
+              volumeMounts:
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+                - { name: tmp, mountPath: /tmp }
+                {{- range $dir, $claim := $a.volumes }}
+                - { name: {{ $dir }}, mountPath: /data/{{ $dir }}, readOnly: true }
+                {{- end }}
+                {{- if eq $app "seafile" }}
+                - { name: database, mountPath: /data/database, readOnly: true }
+                {{- end }}
+              resources: {{ include "backups.resources" $ }}
+          volumes:
+            - name: scripts
+              configMap: { name: backup-scripts }
+            - name: tmp
+              emptyDir: {}
+            {{- range $dir, $claim := $a.volumes }}
+            - name: {{ $dir }}
+              persistentVolumeClaim: { claimName: {{ $claim }} }
+            {{- end }}
+            {{- if eq $app "seafile" }}
+            - name: database
+              emptyDir: {}
+            {{- end }}
+---
+# Never runs by itself, and never touches the app or its volumes.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $app }}-restore-test
+  namespace: {{ $app }}
+spec:
+  schedule: "0 0 1 1 *"
+  suspend: true
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 21600
+      ttlSecondsAfterFinished: 259200
+      template:
+        metadata:
+          labels: { app: backup }
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsUser: {{ $a.user | default 999 }}    # MariaDB doesn't start as root
+            runAsGroup: {{ $a.group | default 999 }}
+            runAsNonRoot: true
+            seccompProfile: { type: RuntimeDefault }
+          initContainers:
+            - name: fetch
+              image: {{ $.Values.image }}
+              command: ["sh", "/scripts/fetch.sh"]
+              {{- include "backups.restic" $app | nindent 14 }}
+                {{- if eq $app "seafile" }}
+                - { name: ONLY, value: /data/database }
+                {{- end }}
+              securityContext: {{ include "backups.locked" dict }}
+              volumeMounts: {{ include "backups.testMounts" $ }}
+              resources: {{ include "backups.resources" $ }}
+          containers:
+            - name: try
+              image: {{ get (dict "openbao" $.Values.openbaoImage "seafile" $.Values.mariadbImage) $app | default $.Values.image }}
+              command: ["sh", "/scripts/try-{{ $app }}.sh"]
+              securityContext: {{ include "backups.locked" dict }}
+              volumeMounts: {{ include "backups.testMounts" $ }}
+              resources: {{ include "backups.resources" $ }}
+          volumes:
+            - name: scripts
+              configMap: { name: backup-scripts }
+            - name: tmp
+              emptyDir: {}
+            - name: restore
+              emptyDir: {}
+{{- end }}

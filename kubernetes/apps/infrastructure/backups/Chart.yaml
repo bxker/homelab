@@ -1,0 +1,4 @@
+apiVersion: v2
+name: backups
+version: 1.0.0
+description: Nightly encrypted copies of Vesta, OpenBao and Seafile outside the house, and a test that restores them
