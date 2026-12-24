@@ -5,9 +5,8 @@ kind: ConfigMap
 metadata:
   name: argocd-cm
 data:
-  # TEMPORARY: lets the UI be viewed without logging in, read-only (role:readonly in
-  # argocd-rbac-cm.yaml). Added to debug Vesta from a phone; remove both afterwards.
-  users.anonymous.enabled: "true"
+  # Nothing is shown without a login. With this on, an expired login silently becomes a visitor's.
+  users.anonymous.enabled: "false"
   # Sign in through the shared Dex (../sso); argocd-rbac-cm.yaml says who may do what. The
   # admin login stays. The domain here, in ingress.yaml and in argocd-server.yaml is `domain`
   # in home-domain/values.yaml.
