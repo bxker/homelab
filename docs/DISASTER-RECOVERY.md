@@ -119,7 +119,10 @@ Commands with `qm` and `pvesm` run on the Proxmox host as root; the rest on your
 
 ### A worker: make it again
 
-Simpler than a restore, and Longhorn copies its volumes back from the other nodes:
+Simpler than a restore, and Longhorn copies its volumes back from the other nodes. First check that
+every volume still has a good copy elsewhere: `kubectl -n longhorn-system get volumes.longhorn.io`
+shows none `faulted`. A faulted volume had its only good copy on that worker, so
+[restore the worker from PBS](#the-control-plane-or-a-worker-from-pbs) instead.
 
 ```bash
 qm stop <id>; qm destroy <id>                  # on the host, if the VM is still there
@@ -154,18 +157,24 @@ Then:
 
 1. `kubectl get nodes` shows the node Ready again.
 2. **Drop the restored node's Longhorn copies.** They're from the night of the backup, and Longhorn
-   goes by its own records, not by which copy is newer, so it can keep an old one as healthy. List
-   the node's copies, and delete each one whose volume has a healthy copy on another node (Longhorn
-   then makes a new one from it):
+   goes by its own records, not by which copy is newer, so it can keep an old one as healthy. For
+   each copy on the node, look at its volume's other copies, and delete the restored one only where
+   another is good (Longhorn then makes a new one from it):
 
    ```bash
    kubectl -n longhorn-system get replicas.longhorn.io -l longhornnode=<name> \
      -o custom-columns=NAME:.metadata.name,VOLUME:.spec.volumeName
-   kubectl -n longhorn-system get replicas.longhorn.io -l longhornvolume=<volume> -o wide   # its other copies
+   kubectl -n longhorn-system get replicas.longhorn.io -l longhornvolume=<volume> \
+     -o custom-columns=NAME:.metadata.name,NODE:.spec.nodeID,HEALTHY:.spec.healthyAt,FAILED:.spec.failedAt
+   kubectl -n longhorn-system get engines.longhorn.io -l longhornvolume=<volume> \
+     -o jsonpath='{.items[*].status.replicaModeMap}'                  # attached volumes only
    kubectl -n longhorn-system delete replicas.longhorn.io <replica>
    ```
 
-   Wait until `kubectl -n longhorn-system get volumes.longhorn.io` shows every volume `healthy`.
+   Another copy is good when its `HEALTHY` is set, its `FAILED` is empty and, for an attached
+   volume, the engine lists it as `RW`. If no other copy is good, keep the restored one. After a
+   control-plane restore, go by the engine's list: the replica records are a day old too. Wait
+   until `kubectl -n longhorn-system get volumes.longhorn.io` shows every volume `healthy`.
 3. **The control plane only:** all of Kubernetes goes back to the night of the backup. ArgoCD puts
    back what's in Git, but a volume made after the backup is no longer known, and Longhorn's records
    are a day old too. If Vesta, OpenBao or Seafile look older than they should, restore that app
@@ -181,11 +190,11 @@ on another machine, so the VMs come back from there.
 
 1. Install Proxmox VE on the new or repaired machine as in
    [Step 1 of GETTING-STARTED](GETTING-STARTED.md#step-1-install-proxmox-ve), with the **same
-   major version** (8), **IP address, node name** (`PROXMOX_NODE`), **time zone, network bridge**
-   (`network_bridge`, `vmbr0`) **and filesystem** (`storage_pool` in `terraform.tfvars`:
-   `local-lvm` for ext4, `local-zfs` for ZFS). The VMs' settings and Terraform's state expect them.
-   `mise run configure` only knows Proxmox VE 8's package sources: on 9, its package step fails
-   before it adds PBS, so add PBS and the job by hand (step 4).
+   IP address, node name** (`PROXMOX_NODE`), **time zone, network bridge** (`network_bridge`,
+   `vmbr0`) **and filesystem** (`storage_pool` in `terraform.tfvars`: `local-lvm` for ext4,
+   `local-zfs` for ZFS). The VMs' settings and Terraform's state expect them. Today's installer is
+   Proxmox VE 9 (version 8 is no longer supported), and `mise run configure` only knows version 8's
+   package sources, so step 4 adds PBS by hand.
 2. Make a new API token ([Step 2](GETTING-STARTED.md#step-2-create-api-token-for-terraform)) and put
    it in `.env` and `terraform.tfvars`: the old one went with the host.
 3. The host has new SSH host keys. Forget the old ones, and put your key back on it (the one
@@ -197,32 +206,39 @@ on another machine, so the VMs come back from there.
    ssh-copy-id -i ~/.ssh/id_ed25519_homelab root@<proxmox ip>
    ```
 
-4. `mise run configure` adds the PBS storage (`pbs`) and the nightly job back, from `.env`. On
-   Proxmox VE 9, on the host instead, with the same values:
+4. Add the PBS storage (`pbs`) and the nightly job back. On the host, with the values from `.env`
+   (what `mise run configure` does on Proxmox VE 8):
 
    ```bash
    pvesm add pbs pbs --server <PBS_SERVER> --datastore <PBS_DATASTORE> --username <PBS_USER> \
      --fingerprint <PBS_FINGERPRINT> --content backup
    read -rsp 'PBS_PASSWORD: ' PW; echo
+   mkdir -p /etc/pve/priv/storage
    (umask 077 && printf '%s\n' "$PW" > /etc/pve/priv/storage/pbs.pw); unset PW
    pvesh create /cluster/backup --id homelab-nightly --schedule 02:00 --storage pbs --all 1 \
      --mode snapshot --prune-backups keep-daily=7,keep-weekly=4,keep-monthly=3
    ```
 
+   The rest of what `configure` does, the no-subscription package source and turning off SSH
+   password logins, waits for #34, which makes the playbook work on Proxmox VE 9.
+
 5. Restore the VMs, control plane first, as in
    [The control plane, or a worker from PBS](#the-control-plane-or-a-worker-from-pbs):
    `pvesm list pbs`, then `qmrestore` and `qm start` for 100, then 101 and 102. Take the same night
    for all three.
-6. `kubectl get nodes` shows three Ready nodes. Then `mise run vault-unseal`: OpenBao starts sealed.
-7. The nightly job copies the VMs one after another, minutes apart, so the three disks don't quite
-   match. Right after the nodes are Ready, drop one worker's Longhorn copies, as in step 2 of
+6. `kubectl get nodes` shows three Ready nodes.
+7. The nightly job copies the VMs one after another, by ID and minutes apart, so the three disks
+   don't quite match. Right away, for each volume keep one copy and delete the others: keep the one
+   on the node with the highest VM ID (102, then 101, then 100), which was copied last, unless that
+   copy has failed (`FAILED` set). List and delete them as in step 2 of
    [The control plane, or a worker from PBS](#the-control-plane-or-a-worker-from-pbs). If Vesta,
    OpenBao or Seafile still look wrong, restore that app from B2.
-8. `mise run status` shows every ArgoCD app Synced and Healthy, and
+8. `mise run vault-unseal`: OpenBao starts sealed.
+9. `mise run status` shows every ArgoCD app Synced and Healthy, and
    `kubectl -n longhorn-system get volumes.longhorn.io` every volume `healthy`.
-9. `mise run infra-plan` should only add the Ubuntu image back to the `local` storage, which a new VM
-   needs. If it wants to destroy or replace a VM, don't apply it: the restored VMs and the state
-   differ, and that needs a look first.
+10. `mise run infra-plan` should only add the Ubuntu image back to the `local` storage, which a new
+    VM needs. If it wants to destroy or replace a VM, don't apply it: the restored VMs and the state
+    differ, and that needs a look first.
 
 If PBS has no usable backup, or is gone too: clear the three VMs' old SSH host keys, run
 `mise run cluster` on the new host, then follow
