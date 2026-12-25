@@ -44,10 +44,10 @@ Infrastructure-as-code managed homelab. Single mini PC today, multi-node tomorro
 
 | VM             | CPU | RAM   | Disk   | Purpose               |
 |----------------|-----|-------|--------|-----------------------|
-| k3s-cp-1       | 2   | 4 GB  | 20 GB  | K8s control plane     |
+| k3s-cp-1       | 2   | 6 GB  | 20 GB  | K8s control plane     |
 | k3s-worker-1   | 2   | 8 GB  | 60 GB  | K8s worker + Longhorn |
 | k3s-worker-2   | 2   | 8 GB  | 60 GB  | K8s worker + Longhorn |
-| **Totals**     | **6** | **20 GB** | **140 GB** | 12 GB RAM free for PVE |
+| **Totals**     | **6** | **22 GB** | **140 GB** | 10 GB RAM free for PVE |
 
 ## Repository Structure
 

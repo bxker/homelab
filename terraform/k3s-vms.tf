@@ -28,6 +28,9 @@ resource "proxmox_virtual_environment_vm" "k3s_cp" {
 
   memory { dedicated = var.k3s_cp_memory }
 
+  # Proxmox gives a disk its own IO thread (iothread below) only on this controller.
+  scsi_hardware = "virtio-scsi-single"
+
   disk {
     datastore_id = var.storage_pool
     file_id      = proxmox_virtual_environment_download_file.ubuntu_noble.id
@@ -100,6 +103,9 @@ resource "proxmox_virtual_environment_vm" "k3s_workers" {
   }
 
   memory { dedicated = var.k3s_worker_memory }
+
+  # Proxmox gives a disk its own IO thread (iothread below) only on this controller.
+  scsi_hardware = "virtio-scsi-single"
 
   disk {
     datastore_id = var.storage_pool
