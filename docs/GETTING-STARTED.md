@@ -501,7 +501,7 @@ Things to know:
 - Old backups on the `local` storage aren't touched. After the first PBS backup works, delete them in the
   UI (Storage → local → Backups) to free the disk.
 - Restore one VM: PBS storage → Backups → pick the VM and snapshot → Restore. Restoring a k3s node
-  brings it back with its Longhorn data; see the disaster recovery runbook once it exists (#23).
+  brings it back with its Longhorn data; see [DISASTER-RECOVERY.md](DISASTER-RECOVERY.md#one-vm-is-lost).
 - Vesta, OpenBao and Seafile also go to B2 every night, encrypted: `kubernetes/apps/infrastructure/backups/README.md`.
   etcd is separate (#20).
 
