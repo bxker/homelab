@@ -3,7 +3,7 @@
 # hands out LoadBalancer IPs). On a node that already runs the bundled
 # Traefik, a plain `disable` would make k3s uninstall its traefik-crd chart,
 # deleting every traefik.io CRD and with them every IngressRoute and
-# Middleware. This runs the sequence tested in specs/012-disable-k3s-bundled/lab/.
+# Middleware. This runs the sequence tested in docs/lab/k3s-disable-bundled/.
 #
 # The same server config also exposes the control-plane metrics Prometheus
 # scrapes (kube-prometheus-stack values, #38). Any change to it restarts k3s.

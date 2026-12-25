@@ -1,5 +1,5 @@
 """Checks #15 IP pinning (AC1-AC5) against rendered charts. AC3 is now the auth. hostAliases (was the *.homelab.local rewrite).
-usage: python3 -I check_ips.py <traefik.yaml> <adguard.yaml> <metallb.yaml> <repo root>"""
+usage: python3 -I .github/scripts/check-ips.py <traefik.yaml> <adguard.yaml> <metallb.yaml> <repo root>"""
 import ipaddress as ip, re, subprocess, sys, pathlib
 tr, ag, mb = (pathlib.Path(p).read_text() for p in sys.argv[1:4]); repo = pathlib.Path(sys.argv[4])
 TRAEFIK, DNS = "192.168.1.200", "192.168.1.201"  # UI pin (.203) dropped: #46 made the AdGuard UI a ClusterIP behind Traefik

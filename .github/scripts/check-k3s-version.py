@@ -1,4 +1,4 @@
-"""Checks #16 (AC1-AC5) statically.  usage: python3 check_k3s.py <repo root>   (needs PyYAML)"""
+"""Checks #16 (AC1-AC5) statically.  usage: python3 .github/scripts/check-k3s-version.py <repo root>   (needs PyYAML)"""
 import json, re, sys, pathlib, yaml
 repo = pathlib.Path(sys.argv[1]); ok = []
 def check(name, cond, detail=""):

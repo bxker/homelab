@@ -1,3 +1,4 @@
+"""Checks #11 (AC1-AC5): mise tasks never destroy without asking.  usage: python3 -I .github/scripts/check-mise-tasks.py <repo root>"""
 import tomllib, subprocess, sys, os, tempfile, pathlib, shutil
 repo = pathlib.Path(sys.argv[1]); out = []
 tasks = tomllib.load(open(repo/"mise.toml","rb"))["tasks"]
