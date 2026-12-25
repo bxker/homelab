@@ -121,7 +121,9 @@ Commands with `qm` and `pvesm` run on the Proxmox host as root; the rest on your
 
 Simpler than a restore, and Longhorn copies its volumes back from the other nodes. First check that
 every volume still has a good copy elsewhere: `kubectl -n longhorn-system get volumes.longhorn.io`
-shows none `faulted`. A faulted volume had its only good copy on that worker, so
+shows none `faulted`, and for each volume that shows `unknown` (a detached one), another copy is
+good, as in step 2 of [The control plane, or a worker from PBS](#the-control-plane-or-a-worker-from-pbs).
+If a volume had its only good copy on that worker,
 [restore the worker from PBS](#the-control-plane-or-a-worker-from-pbs) instead.
 
 ```bash
@@ -219,8 +221,14 @@ on another machine, so the VMs come back from there.
      --mode snapshot --prune-backups keep-daily=7,keep-weekly=4,keep-monthly=3
    ```
 
-   The rest of what `configure` does, the no-subscription package source and turning off SSH
-   password logins, waits for #34, which makes the playbook work on Proxmox VE 9.
+   Until #34 makes `configure` work on Proxmox VE 9, do the rest of it by hand: in the UI, Updates →
+   Repositories, disable the enterprise sources and add No-Subscription (otherwise the host gets no
+   updates), and turn off SSH password logins (your key is already on the host from step 3):
+
+   ```bash
+   echo 'PasswordAuthentication no' > /etc/ssh/sshd_config.d/10-no-passwords.conf
+   sshd -t && systemctl reload ssh
+   ```
 
 5. Restore the VMs, control plane first, as in
    [The control plane, or a worker from PBS](#the-control-plane-or-a-worker-from-pbs):
@@ -230,7 +238,7 @@ on another machine, so the VMs come back from there.
 7. The nightly job copies the VMs one after another, by ID and minutes apart, so the three disks
    don't quite match. Right away, for each volume keep one copy and delete the others: keep the one
    on the node with the highest VM ID (102, then 101, then 100), which was copied last, unless that
-   copy has failed (`FAILED` set). List and delete them as in step 2 of
+   copy isn't good (step 2's test). List and delete them as in step 2 of
    [The control plane, or a worker from PBS](#the-control-plane-or-a-worker-from-pbs). If Vesta,
    OpenBao or Seafile still look wrong, restore that app from B2.
 8. `mise run vault-unseal`: OpenBao starts sealed.
