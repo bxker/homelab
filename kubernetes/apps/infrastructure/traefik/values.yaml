@@ -8,7 +8,9 @@ traefik:
   service:
     type: LoadBalancer
     annotations:
-      # Fixed IP from MetalLB's homelab-static pool.
+      # Fixed IP from MetalLB's homelab-static pool. Pods that reach Dex by name send
+      # auth.<domain> here with hostAliases: keep the IP in argocd/argocd-server.yaml and
+      # workloads/vesta/templates/vesta.yaml equal to it (CI: check_ips.py AC3).
       metallb.io/loadBalancerIPs: 192.168.1.200
 
   # Gives each Ingress Traefik's address in its status. ArgoCD shows an Ingress without one

@@ -517,7 +517,10 @@ Things to know:
 
 To pin another Service, pick a free IP in .200–.209, add the annotation
 `metallb.io/loadBalancerIPs: <ip>`, and list it here and in
-`kubernetes/apps/infrastructure/metallb/templates/pool.yaml`.
+`kubernetes/apps/infrastructure/metallb/templates/pool.yaml`. If you change Traefik's IP,
+change the `auth.` hostAliases in `kubernetes/apps/infrastructure/argocd/argocd-server.yaml` and
+`kubernetes/apps/workloads/vesta/templates/vesta.yaml` with it: those pods reach the sign-in
+through Traefik's LAN address. CI checks that they match.
 
 Ports on the control plane (192.168.1.100) open to the LAN for Prometheus: 10257
 (controller-manager) and 10259 (scheduler) need a Kubernetes token; 2381 (etcd

@@ -75,6 +75,7 @@ homelab/
 │       ├── app-of-apps.yaml
 │       ├── infrastructure/
 │       │   ├── argocd/        ← kustomization.yaml: ArgoCD manages itself
+│       │   ├── argocd-projects/  ← the AppProjects every app belongs to
 │       │   ├── metallb/       ← Chart.yaml + values.yaml + templates/
 │       │   ├── traefik/
 │       │   ├── cert-manager/
@@ -84,6 +85,9 @@ homelab/
 │       │   ├── openbao/
 │       │   ├── external-secrets/
 │       │   ├── tailscale/
+│       │   ├── home-domain/   ← Let's Encrypt wildcard certificate for the home domain
+│       │   ├── alerting/      ← Signal alerts from Alertmanager
+│       │   ├── backups/       ← nightly encrypted copies to B2
 │       │   └── sso/           ← shared sign-in for admin UIs
 │       └── workloads/
 │           ├── seafile/

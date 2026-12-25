@@ -1,4 +1,4 @@
-"""Checks #15 IP pinning (AC1, AC2, AC5) against rendered charts. AC3 (the *.homelab.local rewrite) went with the rewrite.
+"""Checks #15 IP pinning (AC1-AC5) against rendered charts. AC3 is now the auth. hostAliases (was the *.homelab.local rewrite).
 usage: python3 -I check_ips.py <traefik.yaml> <adguard.yaml> <metallb.yaml> <repo root>"""
 import ipaddress as ip, re, subprocess, sys, pathlib
 tr, ag, mb = (pathlib.Path(p).read_text() for p in sys.argv[1:4]); repo = pathlib.Path(sys.argv[4])
@@ -18,6 +18,10 @@ d = svc(ag, "adguard-home-dns")
 check("AC2 AdGuard DNS pinned", d and pin(d[0]) == DNS, d and pin(d[0]))
 g = subprocess.run(["grep", "-rn", "metallb.universe.tf", str(repo / "kubernetes")], capture_output=True, text=True)
 check("AC2 no deprecated metallb.universe.tf key", g.stdout == "", g.stdout.strip())
+# Pods that reach Dex by name send auth.<domain> to Traefik's pin with hostAliases (read from source)
+for f in ["kubernetes/apps/infrastructure/argocd/argocd-server.yaml", "kubernetes/apps/workloads/vesta/templates/vesta.yaml"]:
+    al = re.findall(r"- ip: \"?([\d.]+)\"?\s+hostnames: \[auth\.", (repo / f).read_text())
+    check(f"AC3 {f}: auth. hostAlias == Traefik pin", al and all(a == TRAEFIK for a in al) and t and pin(t[0]) == TRAEFIK, al)
 
 pools = {}
 for p in docs(mb):
