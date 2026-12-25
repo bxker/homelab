@@ -13,7 +13,7 @@ it uses:
 
 Which section:
 
-- [One VM is lost](#one-vm-is-lost): restore it from PBS.
+- [One VM is lost](#one-vm-is-lost): make a worker again, or restore the VM from PBS.
 - [The Proxmox host is lost](#the-proxmox-host-is-lost): reinstall Proxmox VE, then restore the VMs from PBS.
 - [The cluster is lost, the Proxmox host is fine](#the-cluster-is-lost-the-proxmox-host-is-fine),
   or PBS can't help: rebuild, then restore the apps from B2.
@@ -35,9 +35,9 @@ OpenBao, and with it every `secret/*`.
 | Proxmox root password | the Proxmox UI, and putting your SSH key on a reinstalled host | set when installing Proxmox VE |
 | Proxmox URL, API token, node name | `mise run infra` | `.env` (`PROXMOX_URL`, `PROXMOX_API_TOKEN`, `PROXMOX_NODE`) and `terraform.tfvars` |
 | Proxmox Backup Server settings | `mise run configure`, which also adds PBS back to a reinstalled host | `.env` (`PBS_SERVER`, `PBS_DATASTORE`, `PBS_USER`, `PBS_PASSWORD`, `PBS_FINGERPRINT`) |
-| SSH keys | Terraform logs in to the Proxmox host as root with `~/.ssh/id_ed25519_homelab`; the VMs take `ssh_public_key` from `terraform.tfvars`, and Ansible logs in with its private half | your workstation |
+| SSH keys, private halves too | Terraform logs in to the Proxmox host as root with `~/.ssh/id_ed25519_homelab`; the VMs take `ssh_public_key` from `terraform.tfvars`, and Ansible logs in with its private half. A VM restored from PBS accepts only the old key | your workstation |
 | `.env` and `terraform.tfvars` | every `mise` task | your workstation (not in Git): keep a copy of each |
-| Terraform state | `mise run infra` | `terraform/terraform.tfstate` on your workstation, until #21 moves it to B2 |
+| Terraform state | `mise run infra` | `terraform/terraform.tfstate` on your workstation, until #21 moves it to B2. Copy it after each `mise run infra` |
 
 A copy of OpenBao opens only with the unseal keys it had when it was made. If you ever run
 `vault-init` again, keep the old keys for six months: that's how long monthly copies are kept.
@@ -112,9 +112,33 @@ before you apply one.
 
 ## One VM is lost
 
-The VMs are `k3s-cp-1` (ID 100), `k3s-worker-1` (101) and `k3s-worker-2` (102). Restoring one puts
-back its disk from the night of the backup. On the Proxmox host, as root (or in the UI: PBS storage →
-Backups → pick the VM and the night → Restore):
+The VMs are `k3s-cp-1` (ID 100), `k3s-worker-1` (101) and `k3s-worker-2` (102). PBS keeps 7 daily
+copies, so if a VM runs but is broken, restore it within a week, before its good copies roll off.
+
+Commands with `qm` and `pvesm` run on the Proxmox host as root; the rest on your workstation.
+
+### A worker: make it again
+
+Simpler than a restore, and Longhorn copies its volumes back from the other nodes:
+
+```bash
+qm stop <id>; qm destroy <id>                  # on the host, if the VM is still there
+kubectl delete node <name>
+mise run infra                                 # creates only what's missing
+ssh-keygen -R <ip> -f ansible/known_hosts      # the new VM has new SSH host keys
+mise run k3s-install
+```
+
+Then check Longhorn as in
+[Check that Longhorn can use every node](GETTING-STARTED.md#check-that-longhorn-can-use-every-node),
+and wait until `kubectl -n longhorn-system get volumes.longhorn.io` shows every volume `healthy`.
+`k3s-install` writes `~/.kube/homelab.yaml` again; that's expected.
+
+### The control plane, or a worker from PBS
+
+The control plane holds the cluster's database (etcd), so it can't be made again without rebuilding
+the cluster: restore it from PBS. In the UI that's PBS storage → Backups → pick the VM and the night
+→ Restore. Or on the host:
 
 ```bash
 pvesm list pbs --vmid <id>                      # its backups, newest last: pbs:backup/vm/<id>/<time>
@@ -126,24 +150,29 @@ qm start <id>
 `--force` replaces the VM with that ID. The restored VM keeps its IP, MAC address and SSH host keys,
 so Terraform's state and `ansible/known_hosts` still match it.
 
-Then, from your workstation:
+Then:
 
 1. `kubectl get nodes` shows the node Ready again.
-2. **A worker:** Longhorn's copies on it are a day old. Longhorn keeps two copies of each volume, so
-   it should copy the newer one back over. Wait until every volume is healthy:
-   `kubectl -n longhorn-system get volumes.longhorn.io` shows each `attached` or `detached`, and
-   `healthy`.
-3. **The control plane:** it holds the cluster's database (etcd), so all of Kubernetes goes back to
-   the night of the backup. ArgoCD then puts back what's in Git. Check `mise run status` and the
-   Longhorn volumes as for a worker. etcd's own snapshots (#20) will make this step smaller.
+2. **Drop the restored node's Longhorn copies.** They're from the night of the backup, and Longhorn
+   goes by its own records, not by which copy is newer, so it can keep an old one as healthy. List
+   the node's copies, and delete each one whose volume has a healthy copy on another node (Longhorn
+   then makes a new one from it):
+
+   ```bash
+   kubectl -n longhorn-system get replicas.longhorn.io -l longhornnode=<name> \
+     -o custom-columns=NAME:.metadata.name,VOLUME:.spec.volumeName
+   kubectl -n longhorn-system get replicas.longhorn.io -l longhornvolume=<volume> -o wide   # its other copies
+   kubectl -n longhorn-system delete replicas.longhorn.io <replica>
+   ```
+
+   Wait until `kubectl -n longhorn-system get volumes.longhorn.io` shows every volume `healthy`.
+3. **The control plane only:** all of Kubernetes goes back to the night of the backup. ArgoCD puts
+   back what's in Git, but a volume made after the backup is no longer known, and Longhorn's records
+   are a day old too. If Vesta, OpenBao or Seafile look older than they should, restore that app
+   from B2 ([One app's data is lost](#one-apps-data-is-lost-the-cluster-is-fine)). etcd's own
+   snapshots (#20) will make this step smaller.
 4. If OpenBao's pod restarted, it's sealed again: `mise run vault-unseal`.
 5. `mise run infra-plan` shows nothing to destroy or replace.
-
-If no PBS backup of the VM works, make the VM again instead: `kubectl delete node <name>`, then
-`mise run infra` (it creates only what's missing), `ssh-keygen -R <ip> -f ansible/known_hosts` and
-`mise run k3s-install`. A new worker joins empty and Longhorn copies its volumes back to it. Without
-the control plane, the cluster can't be rebuilt that way: go to
-[The cluster is lost](#the-cluster-is-lost-the-proxmox-host-is-fine).
 
 ## The Proxmox host is lost
 
@@ -151,9 +180,12 @@ Everything on the host's disk is gone: the VMs, their Longhorn data and the Prox
 on another machine, so the VMs come back from there.
 
 1. Install Proxmox VE on the new or repaired machine as in
-   [Step 1 of GETTING-STARTED](GETTING-STARTED.md#step-1-install-proxmox-ve), with the **same IP
-   address, node name** (`PROXMOX_NODE`) **and filesystem** (`storage_pool` in `terraform.tfvars`:
+   [Step 1 of GETTING-STARTED](GETTING-STARTED.md#step-1-install-proxmox-ve), with the **same
+   major version** (8), **IP address, node name** (`PROXMOX_NODE`), **time zone, network bridge**
+   (`network_bridge`, `vmbr0`) **and filesystem** (`storage_pool` in `terraform.tfvars`:
    `local-lvm` for ext4, `local-zfs` for ZFS). The VMs' settings and Terraform's state expect them.
+   `mise run configure` only knows Proxmox VE 8's package sources: on 9, its package step fails
+   before it adds PBS, so add PBS and the job by hand (step 4).
 2. Make a new API token ([Step 2](GETTING-STARTED.md#step-2-create-api-token-for-terraform)) and put
    it in `.env` and `terraform.tfvars`: the old one went with the host.
 3. The host has new SSH host keys. Forget the old ones, and put your key back on it (the one
@@ -165,20 +197,42 @@ on another machine, so the VMs come back from there.
    ssh-copy-id -i ~/.ssh/id_ed25519_homelab root@<proxmox ip>
    ```
 
-4. `mise run configure` adds the PBS storage (`pbs`) and the nightly job back, from `.env`.
-5. Restore the VMs, control plane first, as in [One VM is lost](#one-vm-is-lost):
+4. `mise run configure` adds the PBS storage (`pbs`) and the nightly job back, from `.env`. On
+   Proxmox VE 9, on the host instead, with the same values:
+
+   ```bash
+   pvesm add pbs pbs --server <PBS_SERVER> --datastore <PBS_DATASTORE> --username <PBS_USER> \
+     --fingerprint <PBS_FINGERPRINT> --content backup
+   read -rsp 'PBS_PASSWORD: ' PW; echo
+   (umask 077 && printf '%s\n' "$PW" > /etc/pve/priv/storage/pbs.pw); unset PW
+   pvesh create /cluster/backup --id homelab-nightly --schedule 02:00 --storage pbs --all 1 \
+     --mode snapshot --prune-backups keep-daily=7,keep-weekly=4,keep-monthly=3
+   ```
+
+5. Restore the VMs, control plane first, as in
+   [The control plane, or a worker from PBS](#the-control-plane-or-a-worker-from-pbs):
    `pvesm list pbs`, then `qmrestore` and `qm start` for 100, then 101 and 102. Take the same night
-   for all three, so the cluster's database and the workers' data match.
+   for all three.
 6. `kubectl get nodes` shows three Ready nodes. Then `mise run vault-unseal`: OpenBao starts sealed.
-7. `mise run status` shows every ArgoCD app Synced and Healthy, and
+7. The nightly job copies the VMs one after another, minutes apart, so the three disks don't quite
+   match. Right after the nodes are Ready, drop one worker's Longhorn copies, as in step 2 of
+   [The control plane, or a worker from PBS](#the-control-plane-or-a-worker-from-pbs). If Vesta,
+   OpenBao or Seafile still look wrong, restore that app from B2.
+8. `mise run status` shows every ArgoCD app Synced and Healthy, and
    `kubectl -n longhorn-system get volumes.longhorn.io` every volume `healthy`.
-8. `mise run infra-plan` should only add the Ubuntu image back to the `local` storage, which a new VM
+9. `mise run infra-plan` should only add the Ubuntu image back to the `local` storage, which a new VM
    needs. If it wants to destroy or replace a VM, don't apply it: the restored VMs and the state
    differ, and that needs a look first.
 
-If PBS has no usable backup, or is gone too: run `mise run cluster` on the new host, then follow
+If PBS has no usable backup, or is gone too: clear the three VMs' old SSH host keys, run
+`mise run cluster` on the new host, then follow
 [The cluster is lost](#the-cluster-is-lost-the-proxmox-host-is-fine) from `mise run gitops` in its
-step 1.
+step 1:
+
+```bash
+mise exec -- sh -c 'for ip in "$CP_IP" "$W1_IP" "$W2_IP"; do ssh-keygen -R "$ip" -f ansible/known_hosts; done'
+```
+
 If your workstation is gone with Terraform's state, `mise run infra` can't see the restored VMs
 until #21 is done.
 
@@ -187,7 +241,9 @@ until #21 is done.
 Order: OpenBao first (the other apps need its secrets), then Seafile and Vesta.
 
 1. Rebuild: `mise run rebuild` destroys what's left of the VMs and makes new ones. If the VMs are
-   already gone, `mise run cluster` instead. Then `mise run gitops`.
+   already gone, clear their old SSH host keys (the command at the end of
+   [The Proxmox host is lost](#the-proxmox-host-is-lost)) and run `mise run cluster` instead.
+   Then `mise run gitops`.
 2. Wait for app-of-apps to reach OpenBao (wave 4, after Longhorn in wave 3):
    `kubectl -n openbao get pod openbao-0` shows it Running, sealed.
    **Don't run `mise run vault-init`**, unless [OpenBao's copy can't be opened](#openbao).
