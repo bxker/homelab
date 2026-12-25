@@ -190,11 +190,6 @@ bao kv put secret/tailscale client_id=YOUR_ID client_secret=YOUR_SECRET
 # Grafana admin login (Grafana waits for this secret before it starts)
 bao kv put secret/grafana admin_user=admin admin_password="$(openssl rand -base64 24)"
 
-# Shared login for admin UIs without their own (Longhorn, AdGuard, Traefik dashboard).
-# Store only the bcrypt hash; keep the password in your password manager.
-# htpasswd is in apache2-utils / httpd-tools, or: docker run --rm httpd:2.4-alpine htpasswd -nbB ...
-bao kv put secret/ingress-auth htpasswd="$(htpasswd -nbB admin 'YOUR_PASSWORD')"
-
 # Signal alerts: secret/signal comes later, in step 4 of "Signal alerts" below
 # (after linking Signal and checking what is firing).
 ```
@@ -522,8 +517,7 @@ Things to know:
 
 To pin another Service, pick a free IP in .200–.209, add the annotation
 `metallb.io/loadBalancerIPs: <ip>`, and list it here and in
-`kubernetes/apps/infrastructure/metallb/templates/pool.yaml`. If you change Traefik's IP,
-change `traefikIP` in `kubernetes/apps/infrastructure/adguard-home/values.yaml` with it.
+`kubernetes/apps/infrastructure/metallb/templates/pool.yaml`.
 
 Ports on the control plane (192.168.1.100) open to the LAN for Prometheus: 10257
 (controller-manager) and 10259 (scheduler) need a Kubernetes token; 2381 (etcd

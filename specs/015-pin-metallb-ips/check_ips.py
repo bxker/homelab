@@ -1,4 +1,4 @@
-"""Checks #15 IP pinning (AC1-AC5) against rendered charts.
+"""Checks #15 IP pinning (AC1, AC2, AC5) against rendered charts. AC3 (the *.homelab.local rewrite) went with the rewrite.
 usage: python3 -I check_ips.py <traefik.yaml> <adguard.yaml> <metallb.yaml> <repo root>"""
 import ipaddress as ip, re, subprocess, sys, pathlib
 tr, ag, mb = (pathlib.Path(p).read_text() for p in sys.argv[1:4]); repo = pathlib.Path(sys.argv[4])
@@ -18,8 +18,6 @@ d = svc(ag, "adguard-home-dns")
 check("AC2 AdGuard DNS pinned", d and pin(d[0]) == DNS, d and pin(d[0]))
 g = subprocess.run(["grep", "-rn", "metallb.universe.tf", str(repo / "kubernetes")], capture_output=True, text=True)
 check("AC2 no deprecated metallb.universe.tf key", g.stdout == "", g.stdout.strip())
-rw = re.findall(r'domain: "\*\.homelab\.local"\s+answer: (\S+)', ag)
-check("AC3 rewrite answer == Traefik pin", rw == [TRAEFIK] and t and pin(t[0]) == rw[0], rw)
 
 pools = {}
 for p in docs(mb):

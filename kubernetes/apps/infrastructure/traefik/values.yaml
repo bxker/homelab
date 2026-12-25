@@ -8,9 +8,7 @@ traefik:
   service:
     type: LoadBalancer
     annotations:
-      # Fixed IP from MetalLB's homelab-static pool. AdGuard rewrites
-      # *.homelab.local to this IP: keep traefikIP in
-      # adguard-home/values.yaml equal to it.
+      # Fixed IP from MetalLB's homelab-static pool.
       metallb.io/loadBalancerIPs: 192.168.1.200
 
   # Gives each Ingress Traefik's address in its status. ArgoCD shows an Ingress without one

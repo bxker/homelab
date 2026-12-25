@@ -29,7 +29,7 @@ Infrastructure-as-code managed homelab. Single mini PC today, multi-node tomorro
 │    Prometheus +     │                                       │
 │      Grafana        │                                       │
 │    Tailscale        │                                       │
-│    Ingress auth     │                                       │
+│    Shared sign-in   │                                       │
 └─────────────────────────────────────────────────────────────┘
 
         ▲ All managed by ArgoCD (GitOps)
@@ -84,7 +84,7 @@ homelab/
 │       │   ├── openbao/
 │       │   ├── external-secrets/
 │       │   ├── tailscale/
-│       │   └── ingress-auth/  ← shared login for admin UIs
+│       │   └── sso/           ← shared sign-in for admin UIs
 │       └── workloads/
 │           ├── seafile/
 │           ├── pino/          ← Vesta's old volumes, until the move is checked

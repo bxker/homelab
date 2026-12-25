@@ -1,7 +1,7 @@
 apiVersion: v2
 name: cert-manager
 version: 1.0.0
-description: cert-manager wrapper chart with self-signed CA
+description: cert-manager wrapper chart (issuers and the certificate are in home-domain)
 dependencies:
   - name: cert-manager
     version: "v1.16.5"
