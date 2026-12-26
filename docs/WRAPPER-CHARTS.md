@@ -14,8 +14,8 @@ That works, but wrapper charts give you:
    cluster needed.
 3. **Portability** — your chart works with or without ArgoCD. Deploy with plain `helm
    install` if needed.
-4. **Version pinning** — `Chart.yaml` locks the upstream version. Upgrade by bumping the
-   version string and pushing to Git.
+4. **Version pinning** — `Chart.yaml` locks the exact upstream version, and Renovate
+   opens a PR when a new one comes out.
 5. **Consistency** — every app follows the same structure. No guessing where config lives.
 
 ## Structure
@@ -39,12 +39,13 @@ name: metallb
 version: 1.0.0
 dependencies:
   - name: metallb                              # upstream chart name
-    version: "0.14.*"                           # pin major.minor, float patch
+    version: "0.14.9"                           # exact version; Renovate proposes bumps
     repository: https://metallb.github.io/metallb  # upstream Helm repo
 ```
 
-The `name` in dependencies must match the upstream chart's actual name. The `version`
-field supports semver ranges — `"0.14.*"` means "any 0.14.x release."
+The `name` in dependencies must match the upstream chart's actual name. Pin `version`
+to an exact release, not a range like `"0.14.*"`: a range lets ArgoCD pick up a new patch
+nobody reviewed, while with an exact pin every upgrade comes in as a Renovate PR.
 
 ### values.yaml — configure the upstream chart
 
@@ -126,7 +127,7 @@ applies the result. You never run Helm commands yourself — ArgoCD handles it.
    version: 1.0.0
    dependencies:
      - name: my-app
-       version: "X.Y.*"
+       version: "X.Y.Z"
        repository: https://charts.example.com
    ```
 
@@ -148,16 +149,15 @@ applies the result. You never run Helm commands yourself — ArgoCD handles it.
 
 ## Upgrading an Upstream Chart
 
-1. Edit `Chart.yaml` — bump the version:
-   ```yaml
-   dependencies:
-     - name: metallb
-       version: "0.15.*"    # was 0.14.*
-   ```
+1. Renovate opens a PR that bumps the version in `Chart.yaml` (see `renovate.json`).
+   Read the upstream release notes, and check CI renders the chart.
 
-2. Commit and push. ArgoCD detects the change, rebuilds deps, and deploys the new version.
+2. Merge it. ArgoCD detects the change, rebuilds deps, and deploys the new version.
 
 3. Check ArgoCD UI for sync status and any drift.
+
+To take a version Renovate hasn't proposed, edit the exact `version` in `Chart.yaml`
+yourself and open a PR the same way.
 
 ## Tips
 

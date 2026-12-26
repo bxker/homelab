@@ -70,7 +70,6 @@ focused. Each section includes enough context to pick it up when you're ready.
 - Update k3s server config with `--tls-san` pointing to the VIP
 
 ### GitOps Improvements
-- **ArgoCD Image Updater** — auto-bumps container image tags
 - **Pre-commit hooks** — lint Helm charts and YAML before pushing
 
 ## Network
