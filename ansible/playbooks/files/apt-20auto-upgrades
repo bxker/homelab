@@ -1,0 +1,4 @@
+// Managed by ansible/playbooks/proxmox.yml: daily package lists and unattended-upgrades.
+APT::Periodic::Enable "1";
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
