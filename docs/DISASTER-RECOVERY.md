@@ -509,7 +509,7 @@ without unpacking them, so only a real restore proves those.
 
 | Date | What was tested | Result |
 |---|---|---|
-| 2026-12-26 | `<app>-restore-test` jobs for vesta, vaultwarden, openbao and seafile; PBS backups (`pvesm list pbs`) for VMs 100, 101 and 102 | All passed |
+| 2026-12-26 | `pvesm list pbs` ends with last night's backup for VMs 100, 101 and 102; `<app>-restore-test` jobs for vesta, vaultwarden, openbao and seafile | All passed. Not done: `restic snapshots` from outside, the password manager and unseal keys, a real restore |
 
 ## Later
 
