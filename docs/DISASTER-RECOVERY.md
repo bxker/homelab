@@ -31,7 +31,7 @@ OpenBao, and with it every `secret/*`.
 | B2 key ID, application key, endpoint, bucket | reading the copies | `secret/b2` ([backups README](../kubernetes/apps/infrastructure/backups/README.md#setup)) |
 | `restic_password` | opening the copies. **Without it nobody can read them** | `secret/b2` |
 | OpenBao unseal keys (2 of 3) and root token | `mise run vault-unseal`, `mise run vault-setup`, opening a restored OpenBao | printed once by `mise run vault-init` |
-| `secret/*` values (`tailscale`, `seafile`, `grafana`, `signal`, `sso`, `cloudflare`, `b2`) | the apps, through External Secrets | OpenBao. They come back with OpenBao's copy; the password manager is for when that copy can't be opened |
+| `secret/*` values (`tailscale`, `seafile`, `grafana`, `signal`, `sso`, `cloudflare`, `b2`, `vaultwarden`) | the apps, through External Secrets | OpenBao. They come back with OpenBao's copy; the password manager is for when that copy can't be opened |
 | Proxmox root password | the Proxmox UI, and putting your SSH key on a reinstalled host | set when installing Proxmox VE |
 | Proxmox URL, API token, node name | `mise run infra` | `.env` (`PROXMOX_URL`, `PROXMOX_API_TOKEN`, `PROXMOX_NODE`) and `terraform.tfvars` |
 | Proxmox Backup Server settings | `mise run configure`, which also adds PBS back to a reinstalled host | `.env` (`PBS_SERVER`, `PBS_DATASTORE`, `PBS_USER`, `PBS_PASSWORD`, `PBS_FINGERPRINT`) |

@@ -11,6 +11,7 @@ import concurrent.futures
 import io
 import json
 import pathlib
+import secrets
 import subprocess
 import sys
 import tarfile
@@ -157,14 +158,62 @@ def seafile_data():
     return {"files": vol}
 
 
+def check_invitations(name, token):
+    """Use only the disposable server and synthetic addresses. No SMTP or host networking."""
+    def request(path, *args):
+        return docker("exec", name, "curl", "-sS", "-w", "\\n%{http_code}",
+                      "http://localhost:8080" + path, *args).stdout.rsplit("\n", 1)
+
+    cookie = "/tmp/session"
+    email = "invitee@example.invalid"
+    invite = ["--json", json.dumps({"email": email})]
+    signup = "/identity/accounts/register/send-verification-email"
+    _, code = request("/admin/invite", *invite)
+    check("Vaultwarden: admin authentication required", code in {"401", "403", "404"}, code)
+    _, code = request(signup, *invite)
+    check("Vaultwarden: no open registration", code == "400", code)
+    _, code = request("/admin", "-c", cookie, "--data-urlencode", "token=" + token)
+    check("Vaultwarden: admin sign-in", code == "200", code)
+    _, code = request("/admin/invite", "-b", cookie, *invite)
+    check("Vaultwarden: admin creates an invitation", code == "200", code)
+    body, code = request(signup, *invite)
+    check("Vaultwarden: invited registration starts", code == "200", code)
+    payload = {"email": email, "emailVerificationToken": json.loads(body),
+               "keys": {"encryptedPrivateKey": "fixture", "publicKey": "fixture"},
+               "kdf": 0, "kdfIterations": 600000, "masterPasswordHash": "fixture", "key": "fixture"}
+    _, code = request("/identity/accounts/register/finish", "--json", json.dumps(payload))
+    check("Vaultwarden: registration completes", code in {"200", "204"}, code)
+    _, code = request(signup, *invite)
+    check("Vaultwarden: invitation consumed", code == "400", code)
+
+
 def vaultwarden_data():
     """Keep the real server open so SQLite has its WAL during the copy."""
     docs = list(yaml.safe_load_all((pathlib.Path(sys.argv[1]) / "vaultwarden.yaml").read_text()))
     template = next(d for d in docs if d["kind"] == "Deployment")["spec"]["template"]
     service = next(d for d in docs if d["kind"] == "Service")
-    ingress = next(d for d in docs if d["kind"] == "Ingress")
+    routes = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Ingress"}
+    ingress = routes["vaultwarden-door"]
+    admin = routes["vaultwarden-admin"]
+    rule = admin["spec"]["rules"][0]
+    notes = admin["metadata"]["annotations"]
+    check("Vaultwarden: SSO protects administration and registration",
+          notes.get("traefik.ingress.kubernetes.io/router.middlewares") == "sso-admins@kubernetescrd"
+          and notes.get("traefik.ingress.kubernetes.io/router.priority") == "200"
+          and rule["host"] == ingress["spec"]["rules"][0]["host"]
+          and {path["path"] for path in rule["http"]["paths"] if path["pathType"] == "Prefix"}
+          == {"/admin", "/identity/accounts/register", "/api/accounts/register"})
+    external = next(d["spec"] for d in docs if d["kind"] == "ExternalSecret")
+    check("Vaultwarden: only the OpenBao verifier is synced",
+          external["secretStoreRef"]["name"] == "openbao"
+          and external["target"]["name"] == "vaultwarden-admin"
+          and external["data"] == [{"secretKey": "hash", "remoteRef": {
+              "key": "vaultwarden", "property": "admin_token_hash"}}])
     container = template["spec"]["containers"][0]
-    env = {e["name"]: e["value"] for e in container["env"]}
+    refs = {e["name"]: e["valueFrom"]["secretKeyRef"] for e in container["env"] if "valueFrom" in e}
+    check("Vaultwarden: token from Secret", refs.get("ADMIN_TOKEN") == {"name": "vaultwarden-admin", "key": "ADMIN_TOKEN"})
+    env = {e["name"]: e["value"] for e in container["env"] if "value" in e}
+    env["ADMIN_TOKEN"] = secrets.token_urlsafe(32)
     check("Vaultwarden: normal access only", service["spec"]["selector"].get("access") == "normal"
           and template["metadata"]["labels"]["access"] == "normal" and env["SIGNUPS_ALLOWED"] == "false")
     local = list(yaml.safe_load_all(subprocess.check_output([
@@ -198,6 +247,7 @@ def vaultwarden_data():
     check("Vaultwarden: native sign-in, registration closed",
           config["environment"]["vault"] == "https://" + ingress["spec"]["rules"][0]["host"]
           and config["settings"]["disableUserRegistration"])
+    check_invitations(name, env["ADMIN_TOKEN"])
     docker("exec", name, "sh", "-c", f"mkdir -p /data/attachments/test && echo {MARKER} >/data/attachments/test/item")
     return {"live": vol}
 

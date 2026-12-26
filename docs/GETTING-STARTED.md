@@ -250,7 +250,7 @@ domain first. Dex says who signed in, and oauth2-proxy lets in only the emails o
 | `grafana` | The owner, by GitHub account number (`prometheus-stack/values.yaml`), or its admin login |
 | `vesta` | Whoever linked their Vesta account in the app, or its password |
 | `argocd` | The owner, by GitHub account number (`argocd/argocd-rbac-cm.yaml`), or its `admin` login; nobody else sees anything |
-| `passwords` | [Vaultwarden accounts and enrollment](../kubernetes/apps/workloads/vaultwarden/README.md) |
+| `passwords` | [Vaultwarden admin secret, accounts and enrollment](../kubernetes/apps/workloads/vaultwarden/README.md) |
 | `vault`, `files` | Their own logins (OpenBao, Seafile) |
 
 OpenBao stays off it on purpose: the sign-in needs OpenBao's secrets, so it must open without it.
