@@ -97,7 +97,7 @@ spec:
       containers:
         - name: vesta
           # Renovate proposes new versions; each push to bxker/vesta's main makes one.
-          image: ghcr.io/bxker/vesta:2.6.0
+          image: ghcr.io/bxker/vesta:2.6.1
           env:
             - name: DATA_DIR
               value: /data
