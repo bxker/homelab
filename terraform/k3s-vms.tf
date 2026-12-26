@@ -13,6 +13,9 @@ resource "proxmox_virtual_environment_download_file" "ubuntu_noble" {
   overwrite = false
 }
 
+# Changing a running VM's memory, cpu or scsi_hardware reboots it on apply, and
+# apply updates VMs in parallel: roll such changes one VM at a time (README.md).
+
 # ── Control Plane ──
 
 resource "proxmox_virtual_environment_vm" "k3s_cp" {
@@ -27,6 +30,9 @@ resource "proxmox_virtual_environment_vm" "k3s_cp" {
   }
 
   memory { dedicated = var.k3s_cp_memory }
+
+  # Proxmox gives a disk its own IO thread (iothread below) only on this controller.
+  scsi_hardware = "virtio-scsi-single"
 
   disk {
     datastore_id = var.storage_pool
@@ -100,6 +106,9 @@ resource "proxmox_virtual_environment_vm" "k3s_workers" {
   }
 
   memory { dedicated = var.k3s_worker_memory }
+
+  # Proxmox gives a disk its own IO thread (iothread below) only on this controller.
+  scsi_hardware = "virtio-scsi-single"
 
   disk {
     datastore_id = var.storage_pool

@@ -46,7 +46,7 @@ variable "k3s_cp_cores" {
 
 variable "k3s_cp_memory" {
   type    = number
-  default = 4096
+  default = 6144
 }
 
 variable "k3s_cp_disk" {
