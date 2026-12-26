@@ -9,7 +9,13 @@
     pbs_env_vars: [PBS_SERVER, PBS_DATASTORE, PBS_USER, PBS_PASSWORD, PBS_FINGERPRINT]
     # Debian release -> Proxmox VE major version. Anything else stops the play.
     pve_releases: {bookworm: 8, trixie: 9}
-    # More addresses fail2ban never bans, besides loopback and the one Ansible runs from.
+    # The key Terraform's bpg provider logs in with (terraform/main.tf). The play stops
+    # unless root's authorized_keys on the host holds it, since sshd stops taking passwords.
+    pve_root_pubkey_file: ~/.ssh/id_ed25519_homelab.pub
+    # fail2ban never bans loopback or the address Ansible runs from. Add more here, as a
+    # list of addresses or networks, for example your home network:
+    #   fail2ban_ignoreip_extra: [192.168.1.0/24]
+    # or `-e '{"fail2ban_ignoreip_extra": ["192.168.1.0/24"]}'` for one run.
     fail2ban_ignoreip_extra: []
 
   tasks:
@@ -30,17 +36,37 @@
           so this playbook doesn't know its repositories.
         quiet: true
 
-    # sshd below refuses passwords, so a root key must already be there.
+    # sshd below stops taking passwords, so a key you hold must already be authorized.
+    # Proxmox links /root/.ssh/authorized_keys to /etc/pve/priv/authorized_keys, which
+    # always holds the node's own key, so check for this specific one.
+    - name: Check root can log in without a password
+      ansible.builtin.assert:
+        that:
+          - ansible_password is not defined
+          - ansible_ssh_pass is not defined
+        fail_msg: >-
+          Ansible is set up to log in with a password, and sshd is about to refuse passwords.
+          Put a key on the host first (ssh-copy-id -i {{ pve_root_pubkey_file }} root@<host>).
+        quiet: true
+
     - name: Read root's authorized SSH keys
       ansible.builtin.slurp:
         path: /root/.ssh/authorized_keys
       register: root_authorized_keys
 
-    - name: Check root can log in with a key
+    - name: Check root's authorized keys hold the Terraform key
       ansible.builtin.assert:
-        that: root_authorized_keys.content | b64decode is search('(?m)^[ \t]*(ssh-|ecdsa-|sk-)')
-        fail_msg: /root/.ssh/authorized_keys has no key, and sshd is about to refuse passwords. Add your key first.
+        that:
+          - pve_root_pubkey | length > 0
+          - (pve_root_pubkey.split() + [''])[1] in (root_authorized_keys.content | b64decode)
+        fail_msg: >-
+          {{ pve_root_pubkey_file }} is missing on this machine or isn't in root's authorized_keys
+          on the host, and sshd is about to refuse passwords. Run
+          `ssh-copy-id -i {{ pve_root_pubkey_file }} root@<host>`, or set pve_root_pubkey_file
+          to the public key you log in with.
         quiet: true
+      vars:
+        pve_root_pubkey: "{{ lookup('ansible.builtin.file', pve_root_pubkey_file | expanduser, errors='ignore') | default('', true) }}"
 
     # The drop-in only takes effect if sshd_config includes sshd_config.d (Debian's does, at its top).
     - name: Read sshd_config
@@ -55,11 +81,24 @@
         quiet: true
 
     # SSH_CLIENT is the address this connection came from: the machine running Ansible.
+    # fail2ban never bans it; an IPv6 zone (fe80::1%eth0) is dropped.
     - name: Read the address Ansible connects from
       ansible.builtin.shell: printf '%s' "${SSH_CLIENT%% *}"
       become: false
-      register: ansible_client_address
+      register: ansible_client_address_raw
       changed_when: false
+
+    - name: Keep the address Ansible connects from
+      ansible.builtin.set_fact:
+        ansible_client_address: "{{ ansible_client_address_raw.stdout.split('%')[0] }}"
+
+    - name: Check fail2ban has an address to never ban
+      ansible.builtin.assert:
+        that: ansible_client_address is match('^[0-9A-Fa-f.:]+$') or fail2ban_ignoreip_extra | length > 0
+        fail_msg: >-
+          Couldn't read the address Ansible connects from (got "{{ ansible_client_address_raw.stdout }}"),
+          so fail2ban could ban this machine. Set fail2ban_ignoreip_extra to your address or network.
+        quiet: true
 
     # --- Package repositories (https://pve.proxmox.com/wiki/Package_Repositories) ---
 
@@ -123,20 +162,17 @@
         label: "{{ item.path }}"
       register: enterprise_sources_content
 
-    # Every stanza gets `Enabled: no` (any other Enabled line is dropped); the rest
-    # of each file stays as Proxmox wrote it.
+    # Stanzas that point at enterprise.proxmox.com get `Enabled: no`; the rest of each
+    # file stays as Proxmox wrote it.
     - name: Turn off the enterprise repos (Proxmox VE 9)
-      ansible.builtin.copy:
+      ansible.builtin.template:
+        src: apt-sources-enterprise-off.j2
         dest: "{{ item.source }}"
-        content: |
-          {{ item.content | b64decode
-             | regex_replace('(?m)^Enabled:[^\n]*\n?', '')
-             | regex_replace('\n[ \t]*(\n[ \t]*)+', '\n\n')
-             | trim
-             | regex_replace('(\n\n|\Z)', '\nEnabled: no\1') }}
         owner: root
         group: root
         mode: "0644"
+      vars:
+        sources_text: "{{ item.content | b64decode }}"
       loop: "{{ enterprise_sources_content.results | default([]) }}"
       loop_control:
         label: "{{ item.source }}"
@@ -192,9 +228,15 @@
         validate: /usr/sbin/sshd -t -f %s
       notify: Reload sshd
 
-    # Reads the files on disk, so it checks what the reload will apply.
+    # Reads the files on disk, so it checks what the reload will apply, for root logging
+    # in from the address Ansible uses (so Match blocks for it count too).
     - name: Read sshd's effective settings
-      ansible.builtin.command: /usr/sbin/sshd -T
+      ansible.builtin.command:
+        argv:
+          - /usr/sbin/sshd
+          - -T
+          - -C
+          - "user=root,host=ansible-controller,addr={{ ansible_client_address if ansible_client_address is match('^[0-9A-Fa-f.:]+$') else '127.0.0.1' }}"
       register: sshd_effective
       changed_when: false
 
@@ -249,7 +291,7 @@
         mode: "0644"
       vars:
         fail2ban_ignoreip: >-
-          {{ ([ansible_client_address.stdout] if ansible_client_address.stdout is match('^[0-9A-Fa-f.:]+$') else [])
+          {{ ([ansible_client_address] if ansible_client_address is match('^[0-9A-Fa-f.:]+$') else [])
              + fail2ban_ignoreip_extra }}
       notify: Restart fail2ban
 
