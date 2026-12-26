@@ -32,6 +32,7 @@ spec:
     # Only for the backup jobs (backups), which run next to the volumes they copy
     - { server: https://kubernetes.default.svc, namespace: seafile }
     - { server: https://kubernetes.default.svc, namespace: vesta }
+    - { server: https://kubernetes.default.svc, namespace: vaultwarden }
   clusterResourceWhitelist:
     - { group: "*", kind: "*" }
 ---
@@ -50,6 +51,7 @@ spec:
     - { server: https://kubernetes.default.svc, namespace: seafile }
     - { server: https://kubernetes.default.svc, namespace: pino }
     - { server: https://kubernetes.default.svc, namespace: vesta }
+    - { server: https://kubernetes.default.svc, namespace: vaultwarden }
   # Only the app's own Namespace: CreateNamespace=true goes through this check too
   # (ArgoCD validates the auto-created Namespace like any other resource).
   clusterResourceWhitelist:

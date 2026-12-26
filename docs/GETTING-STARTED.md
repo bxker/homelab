@@ -239,7 +239,7 @@ domain first. Dex says who signed in, and oauth2-proxy lets in only the emails o
    on, also where it was already signed in. The client secrets need a restart:
    `kubectl -n sso rollout restart deploy`.
 4. Set `domain` in the `values.yaml` of `sso`, `prometheus-stack` (also in its `grafana.ini`), `longhorn`,
-   `adguard-home`, `traefik`, `openbao` and `vesta`, Seafile's `SEAFILE_SERVER_HOSTNAME`, and in `argocd/`,
+   `adguard-home`, `traefik`, `openbao`, `vaultwarden` and `vesta`, Seafile's `SEAFILE_SERVER_HOSTNAME`, and in `argocd/`,
    and commit.
 5. Check: `https://longhorn.<domain>` asks you to sign in, and refuses an account that isn't on the
    list. Turn on two-step sign-in for every account on it.
@@ -250,6 +250,7 @@ domain first. Dex says who signed in, and oauth2-proxy lets in only the emails o
 | `grafana` | The owner, by GitHub account number (`prometheus-stack/values.yaml`), or its admin login |
 | `vesta` | Whoever linked their Vesta account in the app, or its password |
 | `argocd` | The owner, by GitHub account number (`argocd/argocd-rbac-cm.yaml`), or its `admin` login; nobody else sees anything |
+| `passwords` | [Vaultwarden accounts and enrollment](../kubernetes/apps/workloads/vaultwarden/README.md) |
 | `vault`, `files` | Their own logins (OpenBao, Seafile) |
 
 OpenBao stays off it on purpose: the sign-in needs OpenBao's secrets, so it must open without it.
@@ -497,7 +498,7 @@ Things to know:
   UI (Storage → local → Backups) to free the disk.
 - Restore one VM: PBS storage → Backups → pick the VM and snapshot → Restore. A restored k3s node
   comes back with day-old Longhorn copies: see [DISASTER-RECOVERY.md](DISASTER-RECOVERY.md#one-vm-is-lost) first.
-- Vesta, OpenBao and Seafile also go to B2 every night, encrypted: `kubernetes/apps/infrastructure/backups/README.md`.
+- Vesta, Vaultwarden, OpenBao and Seafile also go to B2 every night, encrypted: `kubernetes/apps/infrastructure/backups/README.md`.
   etcd is separate (#20).
 
 ## IP Address Plan

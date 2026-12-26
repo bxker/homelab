@@ -1,0 +1,4 @@
+domain: home.jacob.digital
+size: 2Gi
+# Temporary local enrollment via port-forward only. The Service never selects this pod.
+enrollment: false

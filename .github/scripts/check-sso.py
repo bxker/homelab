@@ -40,7 +40,7 @@ domain = config["issuer"].removeprefix("https://auth.")
 SOMEONE = "kilgore@kilgore.trout"
 # The sign-in itself, the apps tried below, and two with their own accounts: OpenBao (vault) must open
 # without the sign-in, which needs its secrets, and Seafile's (files) sync apps can't pass it.
-SIGNS_IN_ITSELF = {"auth", "login", "argocd", "grafana", "vesta", "vault", "files"}
+SIGNS_IN_ITSELF = {"auth", "login", "argocd", "grafana", "vesta", "vault", "files", "passwords"}
 COOKIE_KEY = secrets.token_hex(16)   # kept between starts, so an old login is still readable
 tmp = pathlib.Path(tempfile.mkdtemp())
 tmp.chmod(0o755)

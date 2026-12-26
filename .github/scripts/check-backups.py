@@ -98,6 +98,9 @@ def run(app, job, data, password="made-up"):
         said += r.stdout + r.stderr
         if r.returncode:
             return False, said
+    if app == "vaultwarden" and job == "restore-test":
+        check("Vaultwarden: the attachment came back intact",
+              root(at["restore"], "cat /v/data/vaultwarden/attachments/test/item").strip() == MARKER)
     return True, said
 
 
@@ -154,7 +157,53 @@ def seafile_data():
     return {"files": vol}
 
 
-APPS = {"vesta": (vesta_data, "households: 1, photos: 1"), "openbao": (openbao_data, "asks for its unseal keys"), "seafile": (seafile_data, "users: 1, libraries: 2")}
+def vaultwarden_data():
+    """Keep the real server open so SQLite has its WAL during the copy."""
+    docs = list(yaml.safe_load_all((pathlib.Path(sys.argv[1]) / "vaultwarden.yaml").read_text()))
+    template = next(d for d in docs if d["kind"] == "Deployment")["spec"]["template"]
+    service = next(d for d in docs if d["kind"] == "Service")
+    ingress = next(d for d in docs if d["kind"] == "Ingress")
+    container = template["spec"]["containers"][0]
+    env = {e["name"]: e["value"] for e in container["env"]}
+    check("Vaultwarden: normal access only", service["spec"]["selector"].get("access") == "normal"
+          and template["metadata"]["labels"]["access"] == "normal" and env["SIGNUPS_ALLOWED"] == "false")
+    local = list(yaml.safe_load_all(subprocess.check_output([
+        "helm", "template", "vaultwarden", "kubernetes/apps/workloads/vaultwarden",
+        "--namespace", "vaultwarden", "--set", "enrollment=true",
+    ], text=True)))
+    enrollment = next(d for d in local if d["kind"] == "Deployment")["spec"]["template"]
+    labels = enrollment["metadata"]["labels"].items()
+    ports = [d["spec"]["selector"] for d in local if d["kind"] == "Service"]
+    policies = [d["spec"] for d in local if d["kind"] == "NetworkPolicy"]
+    check("Vaultwarden: enrollment has no Service or allowed ingress",
+          enrollment["metadata"]["labels"]["access"] == "local"
+          and all(not selector.items() <= labels for selector in ports)
+          and any(p["podSelector"] == {} and "Ingress" in p["policyTypes"] and not p.get("ingress")
+                  for p in policies)
+          and all(not p["podSelector"].get("matchLabels", {}).items() <= labels
+                  for p in policies if p.get("ingress")))
+    vol = volume("vaultwarden")
+    root(vol, "mkdir -p /v/attachments && chown -R 1000:1000 /v")
+    name = docker("run", "-d", "--read-only", "--network", "none", "--cap-drop", "ALL",
+                  "--user", "1000:1000", "--tmpfs", "/tmp", "-v", f"{vol}:/data",
+                  *[x for k, v in env.items() for x in ("-e", f"{k}={v}")], container["image"]).stdout.strip()
+    made.append(("rm", "-f", name))
+    for _ in range(40):
+        result = docker("exec", name, "curl", "-fsS", "http://localhost:8080/api/config", check=False)
+        if not result.returncode:
+            break
+        time.sleep(0.5)
+    check("Vaultwarden starts", not result.returncode, result.stderr)
+    config = json.loads(result.stdout)
+    check("Vaultwarden: native sign-in, registration closed",
+          config["environment"]["vault"] == "https://" + ingress["spec"]["rules"][0]["host"]
+          and config["settings"]["disableUserRegistration"])
+    docker("exec", name, "sh", "-c", f"mkdir -p /data/attachments/test && echo {MARKER} >/data/attachments/test/item")
+    return {"live": vol}
+
+
+APPS = {"vaultwarden": (vaultwarden_data, "Vaultwarden database, key and attachments checked"),
+        "vesta": (vesta_data, "households: 1, photos: 1"), "openbao": (openbao_data, "asks for its unseal keys"), "seafile": (seafile_data, "users: 1, libraries: 2")}
 
 
 def try_app(app):
