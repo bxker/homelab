@@ -27,20 +27,25 @@ So when a plan updates more than one VM in place, roll it one VM at a time, as
    (`eval "$(mise activate bash)"` or your shell's equivalent), so `kubectl` reads
    `~/.kube/homelab.yaml` and `tofu` is the pinned version:
    ```sh
+   # Part A: drain, then plan. Each step runs only if the one before it worked.
    node=k3s-cp-1 target='proxmox_virtual_environment_vm.k3s_cp'   # then the next row
-   boot=$(kubectl get node "$node" -o jsonpath='{.status.nodeInfo.bootID}')
-   kubectl drain "$node" --ignore-daemonsets --delete-emptydir-data --timeout=10m
-   tofu -chdir=terraform plan -target="$target" -out=tfplan   # must say 1 to change, 0 to add, 0 to destroy
-   tofu -chdir=terraform apply tfplan && rm terraform/tfplan  # the provider reboots this VM and waits for it
-   # Wait until the node has rebooted (new boot ID) and is Ready; the API may refuse
-   # connections for a while after the control plane restarts.
-   until b=$(kubectl get node "$node" -o jsonpath='{.status.nodeInfo.bootID}' 2>/dev/null) &&
-     [ -n "$b" ] && [ "$b" != "$boot" ] &&
-     kubectl wait --for=condition=Ready node/"$node" --timeout=1m; do sleep 10; done
-   kubectl uncordon "$node"
+   boot=$(kubectl get node "$node" -o jsonpath='{.status.nodeInfo.bootID}') && [ -n "$boot" ] &&
+     kubectl drain "$node" --ignore-daemonsets --delete-emptydir-data --timeout=10m &&
+     tofu -chdir=terraform plan -target="$target" -out=tfplan
    ```
-   `-target` skips the guard in `mise run infra`, so read that plan before applying it. Then,
-   before the next node:
+   Read the plan: it must say `1 to change, 0 to add, 0 to destroy`. If Part A failed or the plan
+   says anything else, stop (`kubectl uncordon "$node"`, `rm terraform/tfplan`). `-target` skips
+   the guard in `mise run infra`, and applying a saved plan doesn't ask again.
+   ```sh
+   # Part B: apply (the provider reboots this VM and waits for it), wait, uncordon.
+   tofu -chdir=terraform apply tfplan && rm terraform/tfplan &&
+     until b=$(kubectl get node "$node" -o jsonpath='{.status.nodeInfo.bootID}' 2>/dev/null) &&
+       [ -n "$b" ] && [ "$b" != "$boot" ] &&
+       kubectl wait --for=condition=Ready node/"$node" --timeout=1m; do sleep 10; done &&
+     kubectl uncordon "$node"
+   ```
+   Part B's loop waits for a new boot ID and then Ready, retrying while the API refuses
+   connections after the control plane restarts. Then, before the next node:
    - On the Proxmox host, `qm pending <id>` lists nothing pending (if it does, shut the VM down
      and start it from Proxmox) and `qm config <id>` shows the new values.
    - Every attached Longhorn volume is `healthy`:
