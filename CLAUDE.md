@@ -95,7 +95,7 @@ Update `repoURL` in `app-of-apps.yaml` and all `application.yaml` files to your 
 
 ### GitHub Actions
 
-`.github/workflows/renovate-approve.yml` — auto-approves pull requests opened by the Renovate bot. Renovate is configured via `renovate.json` to watch `kubernetes/**/Chart.yaml` for upstream chart version bumps.
+`.github/workflows/renovate-approve.yml` — approves pull requests opened by the Renovate app (`renovate[bot]`), except those labelled `major-update`. `renovate.json` covers the wrapper charts' `Chart.yaml` and the images in their `values.yaml` and `templates/`, the Terraform provider, GitHub Actions, `k3s_version` in `ansible/inventory.yml` and the Signal adapter's python image. It opens update PRs on Mondays (UTC), Vesta's at any time; the Dependency Dashboard issue lists the rest.
 
 ### Terraform Notes
 
