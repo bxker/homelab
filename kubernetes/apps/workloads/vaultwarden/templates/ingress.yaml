@@ -16,3 +16,29 @@ spec:
                 name: vaultwarden
                 port:
                   name: http
+---
+# Without SMTP an invitation does not prove mailbox ownership. Require the
+# household admin session on registration requests as well as the admin UI.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: vaultwarden-admin
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: sso-admins@kubernetescrd
+    traefik.ingress.kubernetes.io/router.priority: "200"
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: passwords.{{ .Values.domain }}
+      http:
+        paths:
+          {{- range list "/admin" "/identity/accounts/register" "/api/accounts/register" }}
+          - path: {{ . }}
+            pathType: Prefix
+            backend:
+              service:
+                name: vaultwarden
+                port:
+                  name: http
+          {{- end }}

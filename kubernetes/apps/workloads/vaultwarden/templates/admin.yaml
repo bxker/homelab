@@ -1,0 +1,25 @@
+# Sync before replacing the running pod. Only the Argon2id verifier belongs here.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: vaultwarden-admin
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: openbao
+    kind: ClusterSecretStore
+  target:
+    name: vaultwarden-admin
+    creationPolicy: Owner
+    template:
+      data:
+        ADMIN_TOKEN: >-
+          {{ `{{ if hasPrefix "$argon2id$" (.hash | trim) }}{{ .hash | trim }}{{ else }}{{ fail "Expected an Argon2id verifier" }}{{ end }}` }}
+  data:
+    - secretKey: hash
+      remoteRef:
+        key: vaultwarden
+        property: admin_token_hash
