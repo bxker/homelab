@@ -3,6 +3,12 @@ image: restic/restic:0.20.0
 # What to copy. The key is the app's name and namespace. `pod` finds the pod that has the volumes:
 # they attach to one node at a time, so the copy runs on the same one.
 apps:
+  vaultwarden:
+    schedule: "0 5 * * *"
+    user: 1000
+    group: 1000
+    pod: { app: vaultwarden }
+    volumes: {}    # Only the SQLite snapshot job mounts the live volume.
   vesta:
     schedule: "30 3 * * *"    # Vesta writes its own backup at 3:00
     user: 1000
@@ -27,3 +33,4 @@ apps:
 # To try a restored copy. Keep equal to what the apps run.
 openbaoImage: quay.io/openbao/openbao:2.5.5
 mariadbImage: mariadb:11.4
+pythonImage: python:3.14.8-slim-trixie

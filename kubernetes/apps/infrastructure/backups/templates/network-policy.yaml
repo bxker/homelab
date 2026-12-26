@@ -1,9 +1,11 @@
-# Vesta's namespace lets nothing out by default. The backup may reach DNS and https on the internet.
+{{- range $ns := list "vesta" "vaultwarden" }}
+---
+# Backup pods may reach DNS and public HTTPS.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: backup-egress
-  namespace: vesta
+  namespace: {{ $ns }}
 spec:
   podSelector:
     matchLabels: { app: backup }
@@ -23,3 +25,4 @@ spec:
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
       ports:
         - { protocol: TCP, port: 443 }
+{{- end }}

@@ -7,7 +7,7 @@ it uses:
   PBS on another machine (`homelab-nightly`, [Step 8 of GETTING-STARTED](GETTING-STARTED.md#step-8-vm-backups-proxmox-backup-server)).
   Kept: 7 daily, 4 weekly and 3 monthly. A restored VM comes back with everything on its disk,
   Longhorn data included.
-- **B2:** `infrastructure/backups` encrypts **Vesta, OpenBao and Seafile** with restic every night
+- **B2:** `infrastructure/backups` encrypts **Vesta, Vaultwarden, OpenBao and Seafile** with restic every night
   and sends each to its own repository in a Backblaze B2 bucket. This is the copy to use when the
   VMs can't come back. Anything else on a Longhorn volume then comes back empty.
 
@@ -49,7 +49,7 @@ installed:
 
 ```bash
 export AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=… RESTIC_PASSWORD=…
-export RESTIC_REPOSITORY=s3:https://<endpoint>/<bucket>/<app>   # <app>: vesta, openbao or seafile
+export RESTIC_REPOSITORY=s3:https://<endpoint>/<bucket>/<app>   # <app>: vesta, vaultwarden, openbao or seafile
 restic snapshots
 ```
 
@@ -262,7 +262,7 @@ until #21 is done.
 
 ## The cluster is lost, the Proxmox host is fine
 
-Order: OpenBao first (the other apps need its secrets), then Seafile and Vesta.
+Order: OpenBao first (the other apps need its secrets), then Seafile, Vesta and Vaultwarden.
 
 1. Rebuild: `mise run rebuild` destroys what's left of the VMs and makes new ones. If the VMs are
    already gone, clear their old SSH host keys (the command at the end of
@@ -284,7 +284,7 @@ Order: OpenBao first (the other apps need its secrets), then Seafile and Vesta.
 
    Don't sync app-of-apps by hand while Vesta is paused: that puts Vesta's Application back, with
    its auto-sync on.
-6. [Restore Seafile](#seafile) and [Vesta](#vesta). They don't depend on each other.
+6. [Restore Seafile](#seafile), [Vesta](#vesta) and [Vaultwarden](#vaultwarden). They don't depend on each other.
 7. The next night, check that each `<app>-backup` log ends with `RESULT: <app> is backed up`.
 
 ## One app's data is lost, the cluster is fine
@@ -292,6 +292,7 @@ Order: OpenBao first (the other apps need its secrets), then Seafile and Vesta.
 - **Vesta:** first try its own nightly backups on the `vesta-backups` volume: set `restore` in
   `workloads/vesta/values.yaml` ([its README](../kubernetes/apps/workloads/vesta/README.md)). Only if
   that volume is lost too, [restore it from B2](#vesta).
+- **Vaultwarden:** [restore into a fresh volume](#vaultwarden).
 - **OpenBao** or **Seafile:** the same steps as below. The restore replaces what's on the volume.
   On the same cluster OpenBao doesn't need `mise run vault-setup` again (running it is harmless).
 
@@ -407,6 +408,27 @@ type the secrets back in from the password manager: in step 2 of the rebuild, ru
    `kubectl -n seafile rollout restart deployment/seafile-memcached`.
 5. Resume ArgoCD for `seafile`, then sign in at `https://files.<home domain>` and open a library.
 
+## Vaultwarden
+
+Keep the recovery credentials and MFA codes offline outside Vaultwarden. Use the
+[restic instructions](../kubernetes/apps/infrastructure/backups/README.md#restore-for-real)
+with the vaultwarden repository and a known good snapshot ID instead of latest.
+
+1. Pause ArgoCD for Vaultwarden and backups. Suspend the Vaultwarden backup CronJob,
+   wait for running jobs to finish and scale the deployment to zero. Preserve the old
+   volume and note its claim name. Do not overlay a live database or reuse old WAL files.
+2. Restore into a private empty directory. Check the snapshot with
+   `python3 kubernetes/apps/infrastructure/backups/files/snapshot.py --verify` in a
+   disposable environment with the restore root mounted read-only at `/restore`.
+3. Create a new Longhorn claim in the same namespace. Using a temporary offline pod,
+   copy the contents of `restored/data/vaultwarden/` to the root of the new claim,
+   owned by UID and GID 1000. Remove the temporary pod before starting the server.
+4. With auto-sync still paused, point the deployment at the new claim, keep enrollment
+   off and start one replica. Check login, decryption, attachment download and client sync.
+   On failure stop the pod and reattach the original claim. On success update the claim
+   in Git for both the workload and backup job before resuming reconciliation and backups.
+   Run a new backup and restore test. Protect and retire temporary copies securely.
+
 ## Vesta
 
 The copy holds the `vesta-backups` volume: Vesta's nightly archives and every photo. Vesta then puts
@@ -475,7 +497,7 @@ Every three months:
 - [ ] In ArgoCD, open the `backups` app and run each `<app>-restore-test` CronJob (**Create Job** in
       its menu, or `kubectl -n <app> create job --from=cronjob/<app>-restore-test <app>-restore-test-$(date +%F)`).
       Each log ends with `RESULT: … can be restored`.
-- [ ] From a computer outside the cluster, `restic snapshots` works for all three repositories with
+- [ ] From a computer outside the cluster, `restic snapshots` works for all four repositories with
       the values from the password manager.
 - [ ] The password manager still holds everything in [the table](#what-you-need-from-the-password-manager),
       and the unseal keys open OpenBao today.

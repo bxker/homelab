@@ -36,6 +36,10 @@ metadata:
   name: backup-scripts
   namespace: {{ $app }}
 data:
+  {{- if eq $app "vaultwarden" }}
+  snapshot.py: |
+    {{- $.Files.Get "files/snapshot.py" | nindent 4 }}
+  {{- end }}
   {{- range $f := list "backup.sh" "fetch.sh" "dump.sh" (printf "try-%s.sh" $app) }}
   {{ $f }}: |
     {{- $.Files.Get (printf "files/%s" $f) | nindent 4 }}
@@ -73,7 +77,18 @@ spec:
             runAsUser: {{ $a.user }}
             runAsGroup: {{ $a.group }}
             seccompProfile: { type: RuntimeDefault }
-          {{- if eq $app "seafile" }}
+          {{- if eq $app "vaultwarden" }}
+          initContainers:
+            - name: snapshot
+              image: {{ $.Values.pythonImage }}
+              command: ["python", "/scripts/snapshot.py"]
+              securityContext: {{ include "backups.locked" $a }}
+              volumeMounts:
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+                - { name: live, mountPath: /live, readOnly: true }
+                - { name: snapshot, mountPath: /snapshot }
+              resources: {{ include "backups.resources" $ }}
+          {{- else if eq $app "seafile" }}
           initContainers:
             - name: dump
               image: {{ $.Values.mariadbImage }}
@@ -97,6 +112,9 @@ spec:
               volumeMounts:
                 - { name: scripts, mountPath: /scripts, readOnly: true }
                 - { name: tmp, mountPath: /tmp }
+                {{- if eq $app "vaultwarden" }}
+                - { name: snapshot, mountPath: /data/vaultwarden, readOnly: true }
+                {{- end }}
                 {{- range $dir, $claim := $a.volumes }}
                 - { name: {{ $dir }}, mountPath: /data/{{ $dir }}, readOnly: true }
                 {{- end }}
@@ -109,6 +127,12 @@ spec:
               configMap: { name: backup-scripts }
             - name: tmp
               emptyDir: {}
+            {{- if eq $app "vaultwarden" }}
+            - name: live
+              persistentVolumeClaim: { claimName: vaultwarden-data, readOnly: true }
+            - name: snapshot
+              emptyDir: { sizeLimit: 3Gi }
+            {{- end }}
             {{- range $dir, $claim := $a.volumes }}
             - name: {{ $dir }}
               persistentVolumeClaim: { claimName: {{ $claim }} }
@@ -158,7 +182,7 @@ spec:
               resources: {{ include "backups.resources" $ }}
           containers:
             - name: try
-              image: {{ get (dict "openbao" $.Values.openbaoImage "seafile" $.Values.mariadbImage) $app | default $.Values.image }}
+              image: {{ get (dict "openbao" $.Values.openbaoImage "seafile" $.Values.mariadbImage "vaultwarden" $.Values.pythonImage) $app | default $.Values.image }}
               command: ["sh", "/scripts/try-{{ $app }}.sh"]
               securityContext: {{ include "backups.locked" dict }}
               volumeMounts: {{ include "backups.testMounts" $ }}

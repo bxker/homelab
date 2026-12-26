@@ -21,7 +21,7 @@ Infrastructure-as-code managed homelab. Single mini PC today, multi-node tomorro
 │    ─────────────    │   ─────────                           │
 │    MetalLB          │   Seafile                             │
 │    Traefik          │   Vesta (household app)               │
-│    cert-manager     │                                       │
+│    cert-manager     │   Vaultwarden (passwords)             │
 │    Longhorn         │                                       │
 │    AdGuard Home     │                                       │
 │    OpenBao          │                                       │
@@ -92,6 +92,7 @@ homelab/
 │       └── workloads/
 │           ├── seafile/
 │           ├── pino/          ← Vesta's old volumes, until the move is checked
+│           ├── vaultwarden/   ← Password manager (see its README)
 │           └── vesta/         ← Vesta (github.com/bxker/vesta)
 │
 ├── .github/

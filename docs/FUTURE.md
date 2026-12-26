@@ -12,12 +12,6 @@ focused. Each section includes enough context to pick it up when you're ready.
 - Download HAOS qcow2: https://www.home-assistant.io/installation/alternative
 - USB passthrough for Zigbee dongle (find device ID with `lsusb` on PVE host)
 
-### Vaultwarden (Password Manager)
-- Lightweight Bitwarden-compatible server
-- Wrapper chart with raw manifests in `templates/` (no upstream Helm chart needed)
-- Tiny PVC (1 GB), very low resource usage
-- Expose via Traefik Ingress with TLS
-
 ### Nextcloud / Media Server
 - If Seafile doesn't cover your needs, Nextcloud has calendars, contacts, etc.
 - Heavy on resources (~1 GB RAM minimum)
