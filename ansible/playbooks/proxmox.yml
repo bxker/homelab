@@ -66,7 +66,7 @@
           - pve_root_pubkey_fields[1] | length >= 20
           - >-
             root_authorized_keys.content | b64decode
-            is search('(?m)^[^#\n]*[ \t]' ~ (pve_root_pubkey_fields[1] | regex_escape) ~ '([ \t]|$)')
+            is search('(?m)^[^#\n]*[ \t]' ~ (pve_root_pubkey_fields[1] | regex_escape) ~ '([ \t\r]|$)')
         fail_msg: >-
           {{ pve_root_pubkey_file }} is missing or empty on this machine, or isn't in root's
           authorized_keys on the host (commented-out lines don't count), and sshd is about to
