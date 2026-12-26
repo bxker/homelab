@@ -3,6 +3,7 @@
   "extends": [
     "config:recommended"
   ],
+  "schedule": ["* * * * 1"],
   "kubernetes": {
     "managerFilePatterns": ["/kubernetes/apps/.+/templates/.+\\.yaml$/"]
   },
@@ -35,7 +36,8 @@
     {
       "description": "Vesta is ours and tested in its own repo: propose new versions right away",
       "matchPackageNames": ["ghcr.io/bxker/vesta"],
-      "minimumReleaseAge": null
+      "minimumReleaseAge": null,
+      "schedule": ["at any time"]
     }
   ],
   "customManagers": [
