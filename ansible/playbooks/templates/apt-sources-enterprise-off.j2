@@ -1,0 +1,14 @@
+{# Writes a deb822 .sources file back with `Enabled: no` in every stanza whose (uncommented)
+   lines point at enterprise.proxmox.com (any other Enabled line there is dropped); other stanzas and
+   comments stay as they are. Same rule as the Proxmox VE 8 ceph.list task. #}
+{% for stanza in sources_text | regex_findall('(?:[^\n]*\S[^\n]*(?:\n|$))+') %}
+{% if stanza is search('(?m)^[^#\n]*enterprise[.]proxmox[.]com') %}
+{{ stanza | regex_replace('(?m)^Enabled:[^\n]*(\n|$)', '') | trim }}
+Enabled: no
+{% else %}
+{{ stanza | trim }}
+{% endif %}
+{% if not loop.last %}
+
+{% endif %}
+{% endfor %}

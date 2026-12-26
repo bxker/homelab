@@ -58,6 +58,14 @@ automated Kubernetes homelab.
 Open `https://192.168.1.155:8006` from another computer. Login as `root`.
 Disconnect the monitor and keyboard — you won't need them again.
 
+Put your SSH key on the host. Terraform and Ansible log in as `root` with it, and `mise run configure`
+turns off password logins (it stops if this key isn't there):
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_homelab   # skip if you have it
+ssh-copy-id -i ~/.ssh/id_ed25519_homelab root@192.168.1.155
+```
+
 ## Step 2: Create API Token for Terraform
 
 1. Proxmox UI → **Datacenter → Permissions → API Tokens → Add**
@@ -107,7 +115,21 @@ This runs four phases in order:
 3. **gitops** — ArgoCD installs, picks up app-of-apps, deploys all charts in sync waves. Each wave waits
    until the previous one is Healthy. On a fresh cluster ArgoCD stops at OpenBao (wave 4) until you
    initialize and unseal it in Step 6 (`mise run vault-init`, then `mise run vault-unseal`).
-4. **configure** — Ansible hardens the Proxmox host
+4. **configure** — Ansible hardens the Proxmox host (Proxmox VE 8 or 9): no-subscription repos,
+   root SSH by key only, Debian security updates installed automatically (never Proxmox packages,
+   never a reboot), and fail2ban for SSH and the web UI (3 failed UI logins in 2 days ban an address
+   for 1 h). fail2ban never bans the machine you ran Ansible from; to add your home network, set
+   `fail2ban_ignoreip_extra` in `ansible/playbooks/proxmox.yml`. The first time, keep the web UI open in a
+   browser, so its node Shell is at hand (see below).
+
+### If you're locked out of the Proxmox host
+
+- **Web UI still works:** the node's **Shell** (Datacenter → your node → Shell) doesn't use sshd.
+- **Banned by fail2ban:** each jail blocks only its own ports. Banned from the web UI, SSH in and run
+  `fail2ban-client set proxmox unbanip <your ip>`; banned from SSH, use the web UI's Shell and
+  `fail2ban-client set sshd unbanip <your ip>`. Bans end by themselves (SSH 10 min, web UI 1 h).
+- **SSH refuses you:** from that shell (or the machine's own screen), `rm /etc/ssh/sshd_config.d/10-hardening.conf`
+  and `systemctl reload ssh`, add your key, then run `mise run configure` again.
 
 ### Migrating a cluster that still runs k3s's bundled Traefik
 

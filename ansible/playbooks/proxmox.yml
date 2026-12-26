@@ -7,6 +7,16 @@
     pbs_storage_id: pbs
     pbs_job_id: homelab-nightly
     pbs_env_vars: [PBS_SERVER, PBS_DATASTORE, PBS_USER, PBS_PASSWORD, PBS_FINGERPRINT]
+    # Debian release -> Proxmox VE major version. Anything else stops the play.
+    pve_releases: {bookworm: 8, trixie: 9}
+    # The key Terraform's bpg provider logs in with (terraform/main.tf). The play stops
+    # unless root's authorized_keys on the host holds it, since sshd stops taking passwords.
+    pve_root_pubkey_file: ~/.ssh/id_ed25519_homelab.pub
+    # fail2ban never bans loopback or the address Ansible runs from. Add more here, as a
+    # list of addresses or networks, for example your home network:
+    #   fail2ban_ignoreip_extra: [192.168.1.0/24]
+    # or `-e '{"fail2ban_ignoreip_extra": ["192.168.1.0/24"]}'` for one run.
+    fail2ban_ignoreip_extra: []
 
   tasks:
     # Fail before changing anything: dropping the local backup cron without a
@@ -18,18 +28,192 @@
         quiet: true
       loop: "{{ pbs_env_vars }}"
 
-    - name: Remove enterprise repo (no subscription)
+    - name: Check this is Proxmox VE 8 or 9
+      ansible.builtin.assert:
+        that: ansible_facts['distribution_release'] in pve_releases
+        fail_msg: >-
+          Debian {{ ansible_facts['distribution_release'] }} isn't Proxmox VE 8 (bookworm) or 9 (trixie),
+          so this playbook doesn't know its repositories.
+        quiet: true
+
+    # sshd below stops taking passwords, so a key you hold must already be authorized.
+    # Proxmox links /root/.ssh/authorized_keys to /etc/pve/priv/authorized_keys, which
+    # always holds the node's own key, so check for this specific one.
+    # This sees passwords set in the inventory, not one typed with --ask-pass; the key
+    # check below is what keeps you able to log in.
+    - name: Check the inventory sets no SSH password for the host
+      ansible.builtin.assert:
+        that:
+          - ansible_password is not defined
+          - ansible_ssh_pass is not defined
+        fail_msg: >-
+          The inventory gives Ansible a password for this host, and sshd is about to refuse
+          passwords. Put a key on the host first (ssh-copy-id -i {{ pve_root_pubkey_file }} root@<host>)
+          and remove the password.
+        quiet: true
+
+    - name: Read root's authorized SSH keys
+      ansible.builtin.slurp:
+        path: /root/.ssh/authorized_keys
+      register: root_authorized_keys
+
+    # Matches the key's body on an uncommented line, so a commented-out copy doesn't count.
+    - name: Check root's authorized keys hold the Terraform key
+      ansible.builtin.assert:
+        that:
+          - pve_root_pubkey_fields | length >= 2
+          - pve_root_pubkey_fields[0] is match('(ssh-|ecdsa-|sk-)')
+          - pve_root_pubkey_fields[1] | length >= 20
+          - >-
+            root_authorized_keys.content | b64decode
+            is search('(?m)^[^#\n]*[ \t]' ~ (pve_root_pubkey_fields[1] | regex_escape) ~ '([ \t\r]|$)')
+        fail_msg: >-
+          {{ pve_root_pubkey_file }} is missing or empty on this machine, or isn't in root's
+          authorized_keys on the host (commented-out lines don't count), and sshd is about to
+          refuse passwords. Run `ssh-copy-id -i {{ pve_root_pubkey_file }} root@<host>`, or set
+          pve_root_pubkey_file to the public key you log in with.
+        quiet: true
+      vars:
+        pve_root_pubkey_fields: >-
+          {{ (lookup('ansible.builtin.file', pve_root_pubkey_file | expanduser, errors='ignore') | default('', true)).split() }}
+
+    # The drop-in only takes effect if sshd_config includes sshd_config.d (Debian's does, at its top).
+    - name: Read sshd_config
+      ansible.builtin.slurp:
+        path: /etc/ssh/sshd_config
+      register: sshd_config
+
+    - name: Check sshd_config includes sshd_config.d
+      ansible.builtin.assert:
+        that: sshd_config.content | b64decode is search('(?m)^[ \t]*Include[ \t]+/etc/ssh/sshd_config[.]d/[*][.]conf')
+        fail_msg: /etc/ssh/sshd_config doesn't include /etc/ssh/sshd_config.d/*.conf, so the hardening drop-in wouldn't apply.
+        quiet: true
+
+    # SSH_CLIENT is the address this connection came from: the machine running Ansible.
+    # fail2ban never bans it; an IPv6 zone (fe80::1%eth0) is dropped.
+    - name: Read the address Ansible connects from
+      ansible.builtin.shell: printf '%s' "${SSH_CLIENT%% *}"
+      become: false
+      register: ansible_client_address_raw
+      changed_when: false
+
+    - name: Keep the address Ansible connects from
+      ansible.builtin.set_fact:
+        ansible_client_address: "{{ ansible_client_address_raw.stdout.split('%')[0] }}"
+
+    - name: Check fail2ban has an address to never ban
+      ansible.builtin.assert:
+        that: ansible_client_address is match('^[0-9A-Fa-f.:]+$') or fail2ban_ignoreip_extra | length > 0
+        fail_msg: >-
+          Couldn't read the address Ansible connects from (got "{{ ansible_client_address_raw.stdout }}"),
+          so fail2ban could ban this machine. Set fail2ban_ignoreip_extra to your address or network.
+        quiet: true
+
+    # --- Package repositories (https://pve.proxmox.com/wiki/Package_Repositories) ---
+
+    # Proxmox VE 8: one-line .list files.
+    - name: Remove the enterprise repo (Proxmox VE 8)
       ansible.builtin.file:
         path: /etc/apt/sources.list.d/pve-enterprise.list
         state: absent
-      when: use_no_subscription_repo
+      when: use_no_subscription_repo and ansible_facts['distribution_release'] == 'bookworm'
+      notify: Refresh the apt cache
 
-    - name: Add no-subscription repo
+    - name: Add the no-subscription repo (Proxmox VE 8)
       ansible.builtin.apt_repository:
         repo: "deb http://download.proxmox.com/debian/pve bookworm pve-no-subscription"
         state: present
         filename: pve-no-subscription
-      when: use_no_subscription_repo
+        update_cache: false
+      when: use_no_subscription_repo and ansible_facts['distribution_release'] == 'bookworm'
+      notify: Refresh the apt cache
+
+    - name: Check for the Ceph repo (Proxmox VE 8)
+      ansible.builtin.stat:
+        path: /etc/apt/sources.list.d/ceph.list
+      register: ceph_list
+      when: use_no_subscription_repo and ansible_facts['distribution_release'] == 'bookworm'
+
+    - name: Comment out the enterprise Ceph repo (Proxmox VE 8)
+      ansible.builtin.replace:
+        path: /etc/apt/sources.list.d/ceph.list
+        regexp: '^(deb\s+https://enterprise\.proxmox\.com/.*)$'
+        replace: '# \1'
+      when: use_no_subscription_repo and ansible_facts['distribution_release'] == 'bookworm' and ceph_list.stat.exists
+      notify: Refresh the apt cache
+
+    # Proxmox VE 9: deb822 .sources files, turned off with `Enabled: no`.
+    - name: Check for the Proxmox archive keyring (Proxmox VE 9)
+      ansible.builtin.stat:
+        path: /usr/share/keyrings/proxmox-archive-keyring.gpg
+      register: proxmox_keyring
+      when: use_no_subscription_repo and ansible_facts['distribution_release'] == 'trixie'
+
+    - name: Check the Proxmox archive keyring is installed (Proxmox VE 9)
+      ansible.builtin.assert:
+        that: proxmox_keyring.stat.exists
+        fail_msg: /usr/share/keyrings/proxmox-archive-keyring.gpg is missing; proxmox.sources needs it.
+        quiet: true
+      when: use_no_subscription_repo and ansible_facts['distribution_release'] == 'trixie'
+
+    - name: Find the enterprise repos (Proxmox VE 9)
+      ansible.builtin.find:
+        paths: /etc/apt/sources.list.d
+        patterns: [pve-enterprise.sources, ceph.sources]
+      register: enterprise_sources
+      when: use_no_subscription_repo and ansible_facts['distribution_release'] == 'trixie'
+
+    - name: Read the enterprise repos (Proxmox VE 9)
+      ansible.builtin.slurp:
+        path: "{{ item.path }}"
+      loop: "{{ enterprise_sources.files | default([]) }}"
+      loop_control:
+        label: "{{ item.path }}"
+      register: enterprise_sources_content
+
+    # Stanzas that point at enterprise.proxmox.com get `Enabled: no`; the rest of each
+    # file stays as Proxmox wrote it.
+    - name: Turn off the enterprise repos (Proxmox VE 9)
+      ansible.builtin.template:
+        src: apt-sources-enterprise-off.j2
+        dest: "{{ item.source }}"
+        owner: root
+        group: root
+        mode: "0644"
+      vars:
+        sources_text: "{{ item.content | b64decode }}"
+      loop: "{{ enterprise_sources_content.results | default([]) }}"
+      loop_control:
+        label: "{{ item.source }}"
+      notify: Refresh the apt cache
+
+    - name: Add the no-subscription repo (Proxmox VE 9)
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/proxmox.sources
+        content: |
+          Types: deb
+          URIs: http://download.proxmox.com/debian/pve
+          Suites: trixie
+          Components: pve-no-subscription
+          Signed-By: /usr/share/keyrings/proxmox-archive-keyring.gpg
+        owner: root
+        group: root
+        mode: "0644"
+      when: use_no_subscription_repo and ansible_facts['distribution_release'] == 'trixie'
+      notify: Refresh the apt cache
+
+    # Left by this playbook's Proxmox VE 8 version on a host upgraded to 9;
+    # proxmox.sources replaces them.
+    - name: Remove the old .list repos (Proxmox VE 9)
+      ansible.builtin.file:
+        path: "/etc/apt/sources.list.d/{{ item }}"
+        state: absent
+      loop: [pve-enterprise.list, pve-no-subscription.list]
+      when: use_no_subscription_repo and ansible_facts['distribution_release'] == 'trixie'
+      notify: Refresh the apt cache
+
+    - name: Update the apt cache now if the repos changed
+      ansible.builtin.meta: flush_handlers
 
     - name: Update apt cache
       ansible.builtin.apt:
@@ -38,22 +222,95 @@
 
     - name: Install essentials
       ansible.builtin.apt:
-        name: [vim, htop, curl, tmux, lm-sensors]
+        name: [vim, htop, curl, tmux, lm-sensors, unattended-upgrades, fail2ban, python3-systemd]
         state: present
 
-    - name: Enable IP forwarding
-      ansible.posix.sysctl:
-        name: net.ipv4.ip_forward
-        value: "1"
-        state: present
-        sysctl_set: true
+    # --- sshd ---
 
-    - name: Disable root SSH password auth
-      ansible.builtin.lineinfile:
-        path: /etc/ssh/sshd_config
-        regexp: "^#?PasswordAuthentication"
-        line: "PasswordAuthentication no"
-      notify: Restart sshd
+    - name: Harden sshd
+      ansible.builtin.copy:
+        src: sshd-10-hardening.conf
+        dest: /etc/ssh/sshd_config.d/10-hardening.conf
+        owner: root
+        group: root
+        mode: "0644"
+        validate: /usr/sbin/sshd -t -f %s
+      notify: Reload sshd
+
+    # Reads the files on disk, so it checks what the reload will apply, for root logging
+    # in from the address Ansible uses (so Match blocks for it count too).
+    - name: Read sshd's effective settings
+      ansible.builtin.command:
+        argv:
+          - /usr/sbin/sshd
+          - -T
+          - -C
+          - "user=root,host=ansible-controller,addr={{ ansible_client_address if ansible_client_address is match('^[0-9A-Fa-f.:]+$') else '127.0.0.1' }}"
+      register: sshd_effective
+      changed_when: false
+
+    - name: Check sshd refuses passwords and root password logins
+      ansible.builtin.assert:
+        that:
+          - sshd_effective.stdout is search('(?m)^permitrootlogin (without-password|prohibit-password)$')
+          - sshd_effective.stdout is search('(?m)^passwordauthentication no$')
+          - sshd_effective.stdout is search('(?m)^kbdinteractiveauthentication no$')
+        fail_msg: >-
+          Another file in /etc/ssh/sshd_config.d sets one of these first; see `sshd -T` and
+          `ls /etc/ssh/sshd_config.d`. sshd wasn't reloaded.
+        quiet: true
+
+    # --- Updates: Debian security only ---
+
+    - name: Turn on unattended-upgrades
+      ansible.builtin.copy:
+        src: apt-20auto-upgrades
+        dest: /etc/apt/apt.conf.d/20auto-upgrades
+        owner: root
+        group: root
+        mode: "0644"
+        validate: apt-config -c %s dump
+
+    - name: Limit unattended-upgrades to Debian security updates
+      ansible.builtin.copy:
+        src: apt-52unattended-upgrades-homelab
+        dest: /etc/apt/apt.conf.d/52unattended-upgrades-homelab
+        owner: root
+        group: root
+        mode: "0644"
+        validate: apt-config -c %s dump
+
+    # --- fail2ban: sshd and the web UI ---
+
+    - name: Add the Proxmox web UI fail2ban filter
+      ansible.builtin.copy:
+        src: fail2ban-filter-proxmox.conf
+        dest: /etc/fail2ban/filter.d/proxmox.conf
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart fail2ban
+
+    - name: Add the fail2ban jails
+      ansible.builtin.template:
+        src: fail2ban-jail-homelab.conf.j2
+        dest: /etc/fail2ban/jail.d/homelab.conf
+        owner: root
+        group: root
+        mode: "0644"
+      vars:
+        fail2ban_ignoreip: >-
+          {{ ([ansible_client_address] if ansible_client_address is match('^[0-9A-Fa-f.:]+$') else [])
+             + fail2ban_ignoreip_extra }}
+      notify: Restart fail2ban
+
+    - name: Start fail2ban at boot
+      ansible.builtin.systemd_service:
+        name: fail2ban
+        enabled: true
+        state: started
+
+    # --- Proxmox Backup Server ---
 
     - name: Read configured storages
       ansible.builtin.command: pvesh get /storage --output-format json
@@ -135,7 +392,31 @@
         state: absent
 
   handlers:
-    - name: Restart sshd
-      ansible.builtin.service:
-        name: sshd
+    - name: Refresh the apt cache
+      ansible.builtin.apt:
+        update_cache: true
+
+    # A reload with a broken config would stop sshd, so check the whole config first.
+    # Handlers run in this order; a failed check stops the play before the reload.
+    - name: Check the sshd config
+      ansible.builtin.command: /usr/sbin/sshd -t
+      changed_when: false
+      listen: Reload sshd
+
+    # A reload keeps open SSH sessions.
+    - name: Reload ssh.service
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: reloaded
+      listen: Reload sshd
+
+    - name: Check the fail2ban config
+      ansible.builtin.command: fail2ban-client -t
+      changed_when: false
+      listen: Restart fail2ban
+
+    - name: Restart fail2ban.service
+      ansible.builtin.systemd_service:
+        name: fail2ban
         state: restarted
+      listen: Restart fail2ban

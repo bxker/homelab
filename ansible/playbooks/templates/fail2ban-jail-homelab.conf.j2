@@ -1,0 +1,18 @@
+# Managed by ansible/playbooks/proxmox.yml.
+# Both jails read the journal: Proxmox VE 8 and 9 don't install rsyslog.
+[DEFAULT]
+# The address Ansible ran from is never banned, so the owner can't lock themselves out.
+ignoreip = {{ (['127.0.0.1/8', '::1'] + fail2ban_ignoreip) | join(' ') }}
+
+[sshd]
+enabled = true
+backend = systemd
+
+[proxmox]
+enabled = true
+backend = systemd
+filter = proxmox
+port = https,http,8006
+maxretry = 3
+findtime = 2d
+bantime = 1h
