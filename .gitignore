@@ -28,3 +28,6 @@ ansible/known_hosts.old
 
 # Python bytecode (adapter tests)
 __pycache__/
+
+# Per-machine Claude Code settings
+.claude/settings.local.json

@@ -1,4 +1,4 @@
-"""Checks #14 (AC1-AC3) against rendered charts. The basic-auth app (old AC3, AC4) is gone; every route uses sso.  usage: python3 -I check_auth.py <render dir> <repo root>"""
+"""Checks #14 (AC1-AC3) against rendered charts. The basic-auth app (old AC3, AC4) is gone; every route uses sso.  usage: python3 -I .github/scripts/check-admin-auth.py <render dir> <repo root>"""
 import re, subprocess, sys, pathlib
 O, repo = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 read = lambda n: (O / f"{n}.yaml").read_text()
