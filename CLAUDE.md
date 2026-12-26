@@ -14,7 +14,7 @@ All tasks run through `mise`:
 
 ```bash
 mise run all            # full deploy, non-destructive: cluster (provision+k3s) → gitops → configure
-mise run infra          # tofu apply; asks first if the plan destroys/replaces anything
+mise run infra          # tofu apply; asks first if the plan destroys/replaces anything or updates >1 VM
 mise run rebuild        # DESTROY all VMs + data, then cluster (asks for cluster name)
 mise run k3s-install    # ansible: install k3s, write ~/.kube/homelab.yaml
 mise run k3s-upgrade    # ansible: one node at a time: drain, upgrade to k3s_version, reboot if required
@@ -98,6 +98,8 @@ Update `repoURL` in `app-of-apps.yaml` and all `application.yaml` files to your 
 `.github/workflows/renovate-approve.yml` — auto-approves pull requests opened by the Renovate bot. Renovate is configured via `renovate.json` to watch `kubernetes/**/Chart.yaml` for upstream chart version bumps.
 
 ### Terraform Notes
+
+The provider reboots a VM whose memory, cpu or `scsi_hardware` changes, and apply updates VMs in parallel. Roll such a change one VM at a time with `tofu plan -target` (steps in `terraform/README.md`), never with a plain `mise run infra`.
 
 `terraform.tfvars` (gitignored) requires `ssh_public_key` — your workstation's public key for SSH access to Ubuntu VMs. Use `local-zfs` for `storage_pool` if Proxmox was installed with ZFS.
 

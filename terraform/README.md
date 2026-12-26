@@ -9,7 +9,7 @@ The bpg/proxmox provider applies most hardware changes in place (`memory`, `cpu`
 `scsi_hardware`, ...), then **reboots the VM itself**. `tofu apply` updates VMs in parallel, so
 `mise run infra` (and `cluster`, `all`) would reboot every changed VM at once: the API goes down,
 both workers and every Longhorn replica with it, and openbao-0 comes back sealed. `mise run infra`
-only asks first when a plan destroys or replaces something.
+asks first when a plan destroys or replaces something, or updates more than one VM in place.
 
 So when a plan updates more than one VM in place, roll it one VM at a time, as
 `ansible/playbooks/k3s-upgrade.yml` does: control plane first, then each worker.

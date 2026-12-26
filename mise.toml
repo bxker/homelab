@@ -26,7 +26,7 @@ pipx     = "1.17.14"
 # ══════════════════════════════════════
 
 [tasks.infra]
-description = "Provision VMs on Proxmox (asks first if the plan destroys or replaces anything)"
+description = "Provision VMs on Proxmox (asks first if the plan destroys or replaces anything, or updates more than one VM)"
 interactive = true
 run = '''
 cd terraform
@@ -39,6 +39,31 @@ if printf '%s' "$plan_json" | grep -Eq '"actions":\[[^]]*"delete"'; then
   echo ""
   echo "WARNING: this plan DESTROYS or REPLACES resources (see above)."
   echo "Replacing a k3s VM deletes its disk, including Longhorn data on it."
+  printf "Type 'yes' to apply anyway: "
+  read -r answer
+  if [ "$answer" != "yes" ]; then
+    echo "Aborted. Nothing was applied."
+    exit 1
+  fi
+fi
+# The provider reboots each VM whose memory, cpu or scsi_hardware changes, and
+# apply updates VMs in parallel: more than one would restart together.
+vm_updates=$(printf '%s' "$plan_json" | python3 -c '
+import json, sys
+plan = json.load(sys.stdin)
+print(sum(1 for r in plan.get("resource_changes", [])
+          if r.get("type") == "proxmox_virtual_environment_vm"
+          and r["change"]["actions"] == ["update"]))
+') || vm_updates=unknown
+if [ "$vm_updates" = unknown ] || [ "$vm_updates" -gt 1 ]; then
+  echo ""
+  if [ "$vm_updates" = unknown ]; then
+    echo "WARNING: couldn't count the k3s VMs this plan updates (needs python3)."
+  else
+    echo "WARNING: this plan updates ${vm_updates} k3s VMs in place (see above)."
+  fi
+  echo "The provider may reboot each one, all at the same time. To change them one"
+  echo "at a time, follow terraform/README.md (Changing a running VM's hardware)."
   printf "Type 'yes' to apply anyway: "
   read -r answer
   if [ "$answer" != "yes" ]; then
