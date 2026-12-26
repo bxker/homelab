@@ -23,14 +23,21 @@ So when a plan updates more than one VM in place, roll it one VM at a time, as
 1. Optional, on k3s-cp-1: `sudo k3s etcd-snapshot save`.
 2. `mise run infra-plan` to see the whole change. Stop if any VM shows "must be replaced" or
    "destroy".
-3. For each node in the order above:
+3. For each node in the order above, from the repo root in a shell where mise is active
+   (`eval "$(mise activate bash)"` or your shell's equivalent), so `kubectl` reads
+   `~/.kube/homelab.yaml` and `tofu` is the pinned version:
    ```sh
-   kubectl drain <node> --ignore-daemonsets --delete-emptydir-data --timeout=10m
-   cd terraform
-   tofu plan -target='<target>' -out=tfplan   # must say 1 to change, 0 to add, 0 to destroy
-   tofu apply tfplan && rm tfplan              # the provider reboots this VM and waits for it
-   kubectl wait --for=condition=Ready node/<node> --timeout=10m
-   kubectl uncordon <node>
+   node=k3s-cp-1 target='proxmox_virtual_environment_vm.k3s_cp'   # then the next row
+   boot=$(kubectl get node "$node" -o jsonpath='{.status.nodeInfo.bootID}')
+   kubectl drain "$node" --ignore-daemonsets --delete-emptydir-data --timeout=10m
+   tofu -chdir=terraform plan -target="$target" -out=tfplan   # must say 1 to change, 0 to add, 0 to destroy
+   tofu -chdir=terraform apply tfplan && rm terraform/tfplan  # the provider reboots this VM and waits for it
+   # Wait until the node has rebooted (new boot ID) and is Ready; the API may refuse
+   # connections for a while after the control plane restarts.
+   until b=$(kubectl get node "$node" -o jsonpath='{.status.nodeInfo.bootID}' 2>/dev/null) &&
+     [ -n "$b" ] && [ "$b" != "$boot" ] &&
+     kubectl wait --for=condition=Ready node/"$node" --timeout=1m; do sleep 10; done
+   kubectl uncordon "$node"
    ```
    `-target` skips the guard in `mise run infra`, so read that plan before applying it. Then,
    before the next node:

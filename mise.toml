@@ -54,11 +54,11 @@ plan = json.load(sys.stdin)
 print(sum(1 for r in plan.get("resource_changes", [])
           if r.get("type") == "proxmox_virtual_environment_vm"
           and r["change"]["actions"] == ["update"]))
-') || vm_updates=unknown
+' 2>/dev/null) || vm_updates=unknown
 if [ "$vm_updates" = unknown ] || [ "$vm_updates" -gt 1 ]; then
   echo ""
   if [ "$vm_updates" = unknown ]; then
-    echo "WARNING: couldn't count the k3s VMs this plan updates (needs python3)."
+    echo "WARNING: couldn't read the plan to count the k3s VMs it updates (needs python3)."
   else
     echo "WARNING: this plan updates ${vm_updates} k3s VMs in place (see above)."
   fi
