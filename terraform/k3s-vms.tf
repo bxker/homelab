@@ -13,6 +13,9 @@ resource "proxmox_virtual_environment_download_file" "ubuntu_noble" {
   overwrite = false
 }
 
+# Changing a running VM's memory, cpu or scsi_hardware reboots it on apply, and
+# apply updates VMs in parallel: roll such changes one VM at a time (README.md).
+
 # ── Control Plane ──
 
 resource "proxmox_virtual_environment_vm" "k3s_cp" {
