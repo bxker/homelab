@@ -39,14 +39,17 @@
     # sshd below stops taking passwords, so a key you hold must already be authorized.
     # Proxmox links /root/.ssh/authorized_keys to /etc/pve/priv/authorized_keys, which
     # always holds the node's own key, so check for this specific one.
-    - name: Check root can log in without a password
+    # This sees passwords set in the inventory, not one typed with --ask-pass; the key
+    # check below is what keeps you able to log in.
+    - name: Check the inventory sets no SSH password for the host
       ansible.builtin.assert:
         that:
           - ansible_password is not defined
           - ansible_ssh_pass is not defined
         fail_msg: >-
-          Ansible is set up to log in with a password, and sshd is about to refuse passwords.
-          Put a key on the host first (ssh-copy-id -i {{ pve_root_pubkey_file }} root@<host>).
+          The inventory gives Ansible a password for this host, and sshd is about to refuse
+          passwords. Put a key on the host first (ssh-copy-id -i {{ pve_root_pubkey_file }} root@<host>)
+          and remove the password.
         quiet: true
 
     - name: Read root's authorized SSH keys
@@ -54,19 +57,25 @@
         path: /root/.ssh/authorized_keys
       register: root_authorized_keys
 
+    # Matches the key's body on an uncommented line, so a commented-out copy doesn't count.
     - name: Check root's authorized keys hold the Terraform key
       ansible.builtin.assert:
         that:
-          - pve_root_pubkey | length > 0
-          - (pve_root_pubkey.split() + [''])[1] in (root_authorized_keys.content | b64decode)
+          - pve_root_pubkey_fields | length >= 2
+          - pve_root_pubkey_fields[0] is match('(ssh-|ecdsa-|sk-)')
+          - pve_root_pubkey_fields[1] | length >= 20
+          - >-
+            root_authorized_keys.content | b64decode
+            is search('(?m)^[^#\n]*[ \t]' ~ (pve_root_pubkey_fields[1] | regex_escape) ~ '([ \t]|$)')
         fail_msg: >-
-          {{ pve_root_pubkey_file }} is missing on this machine or isn't in root's authorized_keys
-          on the host, and sshd is about to refuse passwords. Run
-          `ssh-copy-id -i {{ pve_root_pubkey_file }} root@<host>`, or set pve_root_pubkey_file
-          to the public key you log in with.
+          {{ pve_root_pubkey_file }} is missing or empty on this machine, or isn't in root's
+          authorized_keys on the host (commented-out lines don't count), and sshd is about to
+          refuse passwords. Run `ssh-copy-id -i {{ pve_root_pubkey_file }} root@<host>`, or set
+          pve_root_pubkey_file to the public key you log in with.
         quiet: true
       vars:
-        pve_root_pubkey: "{{ lookup('ansible.builtin.file', pve_root_pubkey_file | expanduser, errors='ignore') | default('', true) }}"
+        pve_root_pubkey_fields: >-
+          {{ (lookup('ansible.builtin.file', pve_root_pubkey_file | expanduser, errors='ignore') | default('', true)).split() }}
 
     # The drop-in only takes effect if sshd_config includes sshd_config.d (Debian's does, at its top).
     - name: Read sshd_config

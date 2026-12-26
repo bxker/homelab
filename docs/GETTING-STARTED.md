@@ -119,7 +119,8 @@ This runs four phases in order:
    root SSH by key only, Debian security updates installed automatically (never Proxmox packages,
    never a reboot), and fail2ban for SSH and the web UI (3 failed UI logins in 2 days ban an address
    for 1 h). fail2ban never bans the machine you ran Ansible from; to add your home network, set
-   `fail2ban_ignoreip_extra` in `ansible/playbooks/proxmox.yml`. Keep the console at hand the first time.
+   `fail2ban_ignoreip_extra` in `ansible/playbooks/proxmox.yml`. The first time, keep the web UI open in a
+   browser, so its node Shell is at hand (see below).
 
 ### If you're locked out of the Proxmox host
 
