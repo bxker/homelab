@@ -119,7 +119,12 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet ansible-core==2.21.5 ansible-lint==26.10.1
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/venv/bin/ansible-galaxy" collection install -r ansible/requirements.yml
+          # Galaxy has outages (503s on 2026-12-26/27). Then take the same release from GitHub,
+          # pinned to the 2.2.2 tag's commit. Renovate bumps only ansible/requirements.yml, so
+          # update this commit by hand to the new tag's when it does.
+          "$RUNNER_TEMP/venv/bin/ansible-galaxy" collection install -r ansible/requirements.yml \
+            || "$RUNNER_TEMP/venv/bin/ansible-galaxy" collection install \
+              'git+https://github.com/ansible-collections/ansible.posix.git,e98d9a0756458be1ac710988498000973889075c'
 
       - run: ansible-lint ansible/playbooks/k3s.yml ansible/playbooks/k3s-upgrade.yml ansible/playbooks/proxmox.yml
 
