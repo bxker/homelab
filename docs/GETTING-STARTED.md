@@ -122,14 +122,38 @@ This runs four phases in order:
    `fail2ban_ignoreip_extra` in `ansible/playbooks/proxmox.yml`. The first time, keep the web UI open in a
    browser, so its node Shell is at hand (see below).
 
-   Last, it turns on the Proxmox firewall: incoming traffic to the host is dropped except SSH, the web
-   UI (8006) and ping from `pve_firewall_admin_sources` in `proxmox.yml` (the LAN, `192.168.1.0/24`, and
-   Tailscale's `100.64.0.0/10`; Tailscale devices reach the host through the cluster's subnet router,
-   from a node's LAN address). The VMs aren't filtered. It stops before changing anything if the
-   machine you run it from isn't in those networks, or if a firewall file it didn't write exists. Once
-   the firewall is on, it opens a new SSH connection and loads the web UI from your machine; if that
-   fails, a timer on the host turns the firewall off again after 5 minutes. **The first time, run it
+   Last, it turns on the Proxmox firewall (next section). **The first time, run it at a quiet moment,
    where you can reach the machine's own screen and keyboard.**
+
+### The Proxmox firewall
+
+`mise run configure` drops incoming traffic to the Proxmox host except SSH, the web UI (8006) and ping
+from `pve_firewall_admin_sources` in `ansible/playbooks/proxmox.yml`:
+
+- **The LAN, `192.168.1.0/24`.** Tailscale devices come in through the cluster's subnet router, so the
+  host sees them as a k3s node's LAN address. While k3s is down, only the LAN reaches the host.
+- **Tailscale's `100.64.0.0/10`.** Nothing uses it today; it's there for a host that runs Tailscale itself.
+- **Proxmox's built-in rules** also let the host's own network reach VNC (5900-5999), SPICE (3128),
+  migration (60000-60050) and corosync, and accept replies to connections the host opened.
+- **Everything else is dropped,** IPv6 included. Something added later that needs inbound connections
+  to the host (an NFSv3 mount's callbacks, a metrics exporter) needs a rule too.
+
+The VMs aren't filtered (their NICs have the firewall flag off), but once the firewall is on, all
+traffic through the bridge, Longhorn's replication included, goes through connection tracking, which
+drops packets it calls invalid. Connections open at the moment it goes on can drop. Afterwards check
+`kubectl get nodes`, Longhorn's volumes and OpenBao, and on the host
+`iptables -vnL PVEFW-FORWARD | grep INVALID` (the count should stay near zero).
+
+Tailscale devices share a node's address, so if fail2ban bans one for failed web UI logins, it bans
+every Tailscale device behind that node for an hour (`fail2ban-client set proxmox unbanip <node ip>`).
+Bans are enforced in fail2ban's own nftables table, ahead of the firewall's rules.
+
+How the playbook avoids locking you out: it stops before changing anything if the machine you run it
+from, or the host itself, isn't in `pve_firewall_admin_sources`, or if `cluster.fw` or `host.fw` holds
+rules it didn't write. It writes the rules first and checks Proxmox read them, then starts a timer on the
+host that turns the firewall off after 5 minutes (`pve_firewall_rollback_minutes`), turns the firewall on,
+opens a new SSH connection and loads the web UI from your machine, and only then cancels the timer. A
+reboot in those 5 minutes cancels the timer but keeps the firewall on.
 
 ### If you're locked out of the Proxmox host
 
@@ -143,7 +167,9 @@ This runs four phases in order:
   a `Firewall |` step, wait 5 minutes: its timer turns the firewall off. Otherwise, at the machine's
   own screen, log in as root and run `pvesh set /cluster/firewall/options --enable 0` (it takes about
   10 s). Fix `pve_firewall_admin_sources` in `ansible/playbooks/proxmox.yml`, then run `mise run configure`
-  again. `pve-firewall stop` also drops the rules at once, until the next reboot.
+  again; if it says a firewall file wasn't written by the playbook, check the file and add
+  `-e pve_firewall_replace_existing=true`. `pve-firewall stop` drops the rules at once, until the
+  service starts again; the next `mise run configure` stops and says so.
 
 ### Migrating a cluster that still runs k3s's bundled Traefik
 

@@ -67,13 +67,25 @@
     fail_msg: "/etc/pve/nodes/{{ ansible_facts['hostname'] }} doesn't exist; is the node name different from the hostname?"
     quiet: true
 
+# pmxcfs shows every directory as root:www-data 0755, so this changes no attributes.
+- name: Firewall | Make the cluster firewall directory
+  ansible.builtin.file:
+    path: /etc/pve/firewall
+    state: directory
+    owner: root
+    group: www-data
+    mode: "0755"
+
 - name: Firewall | Set the file paths
   ansible.builtin.set_fact:
     fw_files:
       - {level: cluster, path: /etc/pve/firewall/cluster.fw}
       - {level: host, path: "/etc/pve/nodes/{{ ansible_facts['hostname'] }}/host.fw"}
 
-# A file this playbook didn't write may hold rules made in the web UI; don't replace them unasked.
+# A file this playbook didn't write may hold rules made in the web UI; don't replace it unasked.
+# Ours means it starts with this playbook's header, or holds exactly these rules (ignoring
+# comments, blank lines, `enable:` and word order): `pvesh set`, used by the rollback timer and
+# the recovery step, rewrites cluster.fw without the header.
 - name: Firewall | Look for existing firewall files
   ansible.builtin.stat:
     path: "{{ item.path }}"
@@ -90,33 +102,47 @@
     label: "{{ item.stat.path }}"
   register: fw_existing_content
 
-- name: Firewall | Stop if a firewall file wasn't written by this playbook
-  ansible.builtin.assert:
-    that: >-
-      pve_firewall_replace_existing
-      or (item.content | b64decode) is search('^# Managed by ansible/playbooks/tasks/pve-firewall[.]yml')
-    fail_msg: >-
-      {{ item.source }} exists and wasn't written by this playbook (or was changed in the web UI),
-      so it may hold rules you made. Look at it, then either move it away or run once with
-      -e pve_firewall_replace_existing=true, which keeps a copy in /root/ before replacing it.
-    quiet: true
+- name: Firewall | Compare existing firewall files with what this playbook writes
+  ansible.builtin.set_fact:
+    fw_foreign_files: >-
+      {{ fw_foreign_files | default([])
+         + ([item.source] if fw_text is not search(fw_header) and fw_have != fw_want else []) }}
+  vars:
+    fw_level: "{{ 'cluster' if item.source == '/etc/pve/firewall/cluster.fw' else 'host' }}"
+    fw_enable: 0
+    fw_header: '^# Managed by ansible/playbooks/tasks/pve-firewall[.]yml'
+    fw_text: "{{ item.content | b64decode }}"
+    fw_have: >-
+      {{ fw_text.splitlines() | map('regex_replace', '#.*$', '') | map('trim')
+         | reject('equalto', '') | reject('match', 'enable:')
+         | map('split') | map('sort') | map('join', ' ') | sort }}
+    fw_want: >-
+      {{ lookup('ansible.builtin.template', 'pve-firewall.fw.j2').splitlines() | map('regex_replace', '#.*$', '') | map('trim')
+         | reject('equalto', '') | reject('match', 'enable:')
+         | map('split') | map('sort') | map('join', ' ') | sort }}
   loop: "{{ fw_existing_content.results }}"
   loop_control:
     label: "{{ item.source }}"
 
+- name: Firewall | Stop if a firewall file holds other rules
+  ansible.builtin.assert:
+    that: pve_firewall_replace_existing or fw_foreign_files | default([]) | length == 0
+    fail_msg: >-
+      {{ fw_foreign_files | default([]) | join(' and ') }} wasn't written by this playbook, or was
+      changed in the web UI, so it may hold rules you made. Look at it, then run again with
+      -e pve_firewall_replace_existing=true, which keeps a copy in /root/ before replacing it.
+    quiet: true
+
 - name: Firewall | Keep a copy of files about to be replaced
   ansible.builtin.copy:
-    src: "{{ item.source }}"
-    dest: "/root/pve-firewall-before-ansible-{{ item.source | basename }}"
+    src: "{{ item }}"
+    dest: "/root/pve-firewall-before-ansible-{{ item | basename }}"
     remote_src: true
     force: false
     owner: root
     group: root
     mode: "0600"
-  loop: "{{ fw_existing_content.results }}"
-  loop_control:
-    label: "{{ item.source }}"
-  when: (item.content | b64decode) is not search('^# Managed by ansible/playbooks/tasks/pve-firewall[.]yml')
+  loop: "{{ fw_foreign_files | default([]) }}"
 
 - name: Firewall | Read whether the firewall is on
   ansible.builtin.command: pvesh get /cluster/firewall/options --output-format json
@@ -155,7 +181,6 @@
     name: homelab-firewall-rollback.timer
     state: stopped
   failed_when: false
-  when: fw_changing
 
 - name: Firewall | Arm the rollback timer
   ansible.builtin.command:
@@ -203,7 +228,7 @@
   ansible.builtin.assert:
     that:
       - item.stdout | from_json | length == 3 * (pve_firewall_admin_sources | length)
-      - item.stdout | from_json | selectattr('dport', 'defined') | selectattr('dport', 'equalto', '8006') | list | length
+      - item.stdout | from_json | selectattr('dport', 'defined') | map(attribute='dport') | map('string') | select('equalto', '8006') | list | length
         == pve_firewall_admin_sources | length
       - item.stdout | from_json | selectattr('macro', 'defined') | selectattr('macro', 'equalto', 'SSH') | list | length
         == pve_firewall_admin_sources | length
@@ -226,15 +251,25 @@
     fw_level: cluster
     fw_enable: 1
 
-# pve-firewall applies changes within about 10 s. "pending changes" means not yet.
+# pve-firewall applies changes within about 10 s; "pending changes" means not yet. Runs every
+# time, so a firewall left stopped (`pve-firewall stop`) doesn't pass unnoticed.
 - name: Firewall | Wait for pve-firewall to apply the rules
   ansible.builtin.command: pve-firewall status
   register: fw_status
   changed_when: false
+  failed_when: false
   until: fw_status.stdout is search('enabled/running') and fw_status.stdout is not search('pending')
-  retries: 12
+  retries: "{{ 12 if fw_changing else 2 }}"
   delay: 5
-  when: fw_changing
+
+- name: Firewall | Stop if pve-firewall isn't running the rules
+  ansible.builtin.assert:
+    that: fw_status.stdout is search('enabled/running') and fw_status.stdout is not search('pending')
+    fail_msg: >-
+      `pve-firewall status` says "{{ fw_status.stdout | default('') | trim }}{{ fw_status.stderr | default('') | trim }}",
+      so the rules aren't in force. If you stopped it, `systemctl start pve-firewall` turns it back on.
+      {{ 'The rollback timer turns the firewall off within ' ~ pve_firewall_rollback_minutes ~ ' minutes.' if fw_changing else '' }}
+    quiet: true
 
 # In case the status line above came before the rules were loaded.
 - name: Firewall | Give pve-firewall one more update cycle
@@ -270,12 +305,13 @@
       delay: 5
       until: fw_web_ui.status == 200
 
-    # Fails only if the timer has already fired, which the next check reports.
+    # Fails only if the timer has already fired (and the units are gone), which the next check reports.
     - name: Firewall | Cancel the rollback timer
       ansible.builtin.systemd_service:
-        name: homelab-firewall-rollback.timer
+        name: "{{ item }}"
         state: stopped
       failed_when: false
+      loop: [homelab-firewall-rollback.timer, homelab-firewall-rollback.service]
 
     - name: Firewall | Read whether the firewall is still on
       ansible.builtin.command: pvesh get /cluster/firewall/options --output-format json

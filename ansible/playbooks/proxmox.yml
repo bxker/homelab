@@ -234,7 +234,7 @@
 
     - name: Install essentials
       ansible.builtin.apt:
-        name: [vim, htop, curl, tmux, lm-sensors, unattended-upgrades, fail2ban, python3-systemd]
+        name: [vim, htop, curl, tmux, lm-sensors, unattended-upgrades, fail2ban, python3-systemd, nftables]
         state: present
 
     # --- sshd ---
