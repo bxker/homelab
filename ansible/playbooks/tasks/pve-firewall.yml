@@ -56,6 +56,20 @@
       so they probably don't match this LAN. Set pve_firewall_admin_sources in proxmox.yml to your LAN.
     quiet: true
 
+# nftables.service loads /etc/nftables.conf, which starts with `flush ruleset`: it would wipe
+# pve-firewall's rules and fail2ban's table on every start. Debian ships it disabled.
+- name: Firewall | Read the services
+  ansible.builtin.service_facts:
+
+- name: Firewall | Stop if nftables.service starts at boot
+  ansible.builtin.assert:
+    that: ansible_facts['services']['nftables.service']['status'] | default('disabled') != 'enabled'
+    fail_msg: >-
+      nftables.service is enabled. At boot it loads /etc/nftables.conf, whose `flush ruleset`
+      removes the Proxmox firewall's rules and fail2ban's bans. Run `systemctl disable nftables`
+      (move any rules you keep there into the Proxmox firewall), then run again.
+    quiet: true
+
 - name: Firewall | Check the node's config directory
   ansible.builtin.stat:
     path: "/etc/pve/nodes/{{ ansible_facts['hostname'] }}"
@@ -136,7 +150,7 @@
 - name: Firewall | Keep a copy of files about to be replaced
   ansible.builtin.copy:
     src: "{{ item }}"
-    dest: "/root/pve-firewall-before-ansible-{{ item | basename }}"
+    dest: "/root/pve-firewall-before-ansible-{{ item | basename }}-{{ ansible_facts['date_time']['iso8601_basic_short'] }}"
     remote_src: true
     force: false
     owner: root

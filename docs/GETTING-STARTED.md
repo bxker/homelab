@@ -146,7 +146,12 @@ drops packets it calls invalid. Connections open at the moment it goes on can dr
 
 Tailscale devices share a node's address, so if fail2ban bans one for failed web UI logins, it bans
 every Tailscale device behind that node for an hour (`fail2ban-client set proxmox unbanip <node ip>`).
-Bans are enforced in fail2ban's own nftables table, ahead of the firewall's rules.
+When fail2ban first starts, it reads back the journal for each jail's window (2 days for the web UI),
+so an address with 3 recent failed logins, a node's included, is banned at once. Bans are enforced in
+fail2ban's own nftables table, ahead of the firewall's rules. Keep `nftables.service` disabled (the
+playbook stops if it isn't): its `/etc/nftables.conf` flushes every table, both of those included. If
+you ever switch the firewall to Proxmox's nftables backend (`nftables: 1` in `host.fw`), check that it
+leaves fail2ban's `f2b-table` alone.
 
 How the playbook avoids locking you out: it stops before changing anything if the machine you run it
 from, or the host itself, isn't in `pve_firewall_admin_sources`, or if `cluster.fw` or `host.fw` holds
