@@ -1,0 +1,15 @@
+# Managed by ansible/playbooks/tasks/pve-firewall.yml (mise run configure). Changes made
+# here or in the web UI are replaced on the next run; change pve_firewall_* in proxmox.yml.
+[OPTIONS]
+enable: {{ fw_enable }}
+{% if fw_level == 'cluster' %}
+policy_in: DROP
+policy_out: ACCEPT
+{% endif %}
+
+[RULES]
+{% for source in pve_firewall_admin_sources %}
+IN SSH(ACCEPT) -source {{ source }} # SSH from {{ source }}
+IN ACCEPT -source {{ source }} -p tcp -dport 8006 # web UI from {{ source }}
+IN Ping(ACCEPT) -source {{ source }} # ping from {{ source }}
+{% endfor %}

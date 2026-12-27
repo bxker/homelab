@@ -122,6 +122,15 @@ This runs four phases in order:
    `fail2ban_ignoreip_extra` in `ansible/playbooks/proxmox.yml`. The first time, keep the web UI open in a
    browser, so its node Shell is at hand (see below).
 
+   Last, it turns on the Proxmox firewall: incoming traffic to the host is dropped except SSH, the web
+   UI (8006) and ping from `pve_firewall_admin_sources` in `proxmox.yml` (the LAN, `192.168.1.0/24`, and
+   Tailscale's `100.64.0.0/10`; Tailscale devices reach the host through the cluster's subnet router,
+   from a node's LAN address). The VMs aren't filtered. It stops before changing anything if the
+   machine you run it from isn't in those networks, or if a firewall file it didn't write exists. Once
+   the firewall is on, it opens a new SSH connection and loads the web UI from your machine; if that
+   fails, a timer on the host turns the firewall off again after 5 minutes. **The first time, run it
+   where you can reach the machine's own screen and keyboard.**
+
 ### If you're locked out of the Proxmox host
 
 - **Web UI still works:** the node's **Shell** (Datacenter → your node → Shell) doesn't use sshd.
@@ -130,6 +139,11 @@ This runs four phases in order:
   `fail2ban-client set sshd unbanip <your ip>`. Bans end by themselves (SSH 10 min, web UI 1 h).
 - **SSH refuses you:** from that shell (or the machine's own screen), `rm /etc/ssh/sshd_config.d/10-hardening.conf`
   and `systemctl reload ssh`, add your key, then run `mise run configure` again.
+- **The firewall blocks you (SSH and the web UI both time out):** if `mise run configure` stopped at
+  a `Firewall |` step, wait 5 minutes: its timer turns the firewall off. Otherwise, at the machine's
+  own screen, log in as root and run `pvesh set /cluster/firewall/options --enable 0` (it takes about
+  10 s). Fix `pve_firewall_admin_sources` in `ansible/playbooks/proxmox.yml`, then run `mise run configure`
+  again. `pve-firewall stop` also drops the rules at once, until the next reboot.
 
 ### Migrating a cluster that still runs k3s's bundled Traefik
 

@@ -17,6 +17,18 @@
     #   fail2ban_ignoreip_extra: [192.168.1.0/24]
     # or `-e '{"fail2ban_ignoreip_extra": ["192.168.1.0/24"]}'` for one run.
     fail2ban_ignoreip_extra: []
+    # Firewall (tasks/pve-firewall.yml): incoming traffic to the host is dropped except SSH, the web
+    # UI (8006) and ping from these networks. Tailscale devices reach the host through the cluster's
+    # subnet router, which forwards from a node's LAN address, so the LAN covers them; the
+    # Tailscale range is for a host that runs Tailscale itself. Set pve_firewall_manage: false to
+    # leave the firewall alone (it doesn't turn an existing one off).
+    pve_firewall_manage: true
+    pve_firewall_admin_sources: [192.168.1.0/24, 100.64.0.0/10]
+    # If this machine can't open a new SSH connection and load the web UI after the firewall goes
+    # on, the firewall turns itself off again after this many minutes.
+    pve_firewall_rollback_minutes: 5
+    # true once, to replace firewall files this playbook didn't write (a copy goes to /root/).
+    pve_firewall_replace_existing: false
 
   tasks:
     # Fail before changing anything: dropping the local backup cron without a
@@ -390,6 +402,16 @@
       ansible.builtin.cron:
         name: "vzdump all VMs"
         state: absent
+
+    # --- Firewall (last, so the rest is in place if it stops) ---
+
+    # sshd and fail2ban changes take effect before the firewall goes on.
+    - name: Apply pending sshd and fail2ban changes
+      ansible.builtin.meta: flush_handlers
+
+    - name: Turn on the Proxmox firewall
+      ansible.builtin.include_tasks: tasks/pve-firewall.yml
+      when: pve_firewall_manage
 
   handlers:
     - name: Refresh the apt cache
