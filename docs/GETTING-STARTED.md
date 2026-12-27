@@ -118,7 +118,7 @@ This runs four phases in order:
 4. **configure** — Ansible hardens the Proxmox host (Proxmox VE 8 or 9): no-subscription repos,
    root SSH by key only, Debian security updates installed automatically (never Proxmox packages,
    never a reboot), and fail2ban for SSH and the web UI (3 failed UI logins in 2 days ban an address
-   for 1 h). fail2ban never bans the machine you ran Ansible from; to add your home network, set
+   for 1 h). fail2ban never bans the machine you ran Ansible from or the k3s nodes; to add your home network, set
    `fail2ban_ignoreip_extra` in `ansible/playbooks/proxmox.yml`. The first time, keep the web UI open in a
    browser, so its node Shell is at hand (see below).
 
@@ -144,10 +144,12 @@ drops packets it calls invalid. Connections open at the moment it goes on can dr
 `kubectl get nodes`, Longhorn's volumes and OpenBao, and on the host
 `iptables -vnL PVEFW-FORWARD | grep INVALID` (the count should stay near zero).
 
-Tailscale devices share a node's address, so if fail2ban bans one for failed web UI logins, it bans
-every Tailscale device behind that node for an hour (`fail2ban-client set proxmox unbanip <node ip>`).
-When fail2ban first starts, it reads back the journal for each jail's window (2 days for the web UI),
-so an address with 3 recent failed logins, a node's included, is banned at once. Bans are enforced in
+Tailscale devices arrive as a k3s node's address, and fail2ban never bans the nodes (they come from
+`inventory.yml`), so wrong web UI or SSH passwords over Tailscale don't cut Tailscale off for an hour.
+It also means fail2ban doesn't stop password guessing that comes in over Tailscale; the firewall still
+limits that to SSH and 8006 from your tailnet. When fail2ban first starts, it reads back the journal
+for each jail's window (2 days for the web UI), so another address with 3 recent failed logins is
+banned at once. Bans are enforced in
 fail2ban's own nftables table, ahead of the firewall's rules. Keep `nftables.service` disabled (the
 playbook stops if it isn't): its `/etc/nftables.conf` flushes every table, both of those included. If
 you ever switch the firewall to Proxmox's nftables backend (`nftables: 1` in `host.fw`), check that it

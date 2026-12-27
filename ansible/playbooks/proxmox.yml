@@ -17,6 +17,12 @@
     #   fail2ban_ignoreip_extra: [192.168.1.0/24]
     # or `-e '{"fail2ban_ignoreip_extra": ["192.168.1.0/24"]}'` for one run.
     fail2ban_ignoreip_extra: []
+    # The k3s nodes are never banned either: Tailscale devices reach the host through the
+    # cluster's subnet router, so the host sees them as a node's address, and one device's wrong
+    # passwords would ban them all. Taken from the k3s_cp and k3s_workers hosts in inventory.yml.
+    fail2ban_ignoreip_k3s_nodes: >-
+      {{ (groups['k3s_cp'] | default([]) + groups['k3s_workers'] | default([]))
+         | map('extract', hostvars, 'ansible_host') | list }}
     # Firewall (tasks/pve-firewall.yml): incoming traffic to the host is dropped except SSH, the web
     # UI (8006) and ping from these networks. Tailscale devices reach the host through the cluster's
     # subnet router, which forwards from a node's LAN address, so the LAN covers them; the
@@ -294,6 +300,21 @@
 
     # --- fail2ban: sshd and the web UI ---
 
+    # fail2ban bans in its own nftables table. nftables.service loads /etc/nftables.conf, which
+    # starts with `flush ruleset`: it would wipe those bans, and the Proxmox firewall's rules, on
+    # every start. Debian ships it disabled.
+    - name: Read the services
+      ansible.builtin.service_facts:
+
+    - name: Stop if nftables.service starts at boot
+      ansible.builtin.assert:
+        that: ansible_facts['services']['nftables.service']['status'] | default('disabled') != 'enabled'
+        fail_msg: >-
+          nftables.service is enabled. At boot it loads /etc/nftables.conf, whose `flush ruleset`
+          removes fail2ban's bans and the Proxmox firewall's rules. Run `systemctl disable nftables`
+          (move any rules you keep there into the Proxmox firewall), then run again.
+        quiet: true
+
     - name: Add the Proxmox web UI fail2ban filter
       ansible.builtin.copy:
         src: fail2ban-filter-proxmox.conf
@@ -313,7 +334,7 @@
       vars:
         fail2ban_ignoreip: >-
           {{ ([ansible_client_address] if ansible_client_address is match('^[0-9A-Fa-f.:]+$') else [])
-             + fail2ban_ignoreip_extra }}
+             + fail2ban_ignoreip_k3s_nodes + fail2ban_ignoreip_extra }}
       notify: Restart fail2ban
 
     - name: Start fail2ban at boot
