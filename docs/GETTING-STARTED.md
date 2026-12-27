@@ -118,9 +118,49 @@ This runs four phases in order:
 4. **configure** — Ansible hardens the Proxmox host (Proxmox VE 8 or 9): no-subscription repos,
    root SSH by key only, Debian security updates installed automatically (never Proxmox packages,
    never a reboot), and fail2ban for SSH and the web UI (3 failed UI logins in 2 days ban an address
-   for 1 h). fail2ban never bans the machine you ran Ansible from; to add your home network, set
+   for 1 h). fail2ban never bans the machine you ran Ansible from or the k3s nodes; to add your home network, set
    `fail2ban_ignoreip_extra` in `ansible/playbooks/proxmox.yml`. The first time, keep the web UI open in a
    browser, so its node Shell is at hand (see below).
+
+   Last, it turns on the Proxmox firewall (next section). **The first time, run it at a quiet moment,
+   where you can reach the machine's own screen and keyboard.**
+
+### The Proxmox firewall
+
+`mise run configure` drops incoming traffic to the Proxmox host except SSH, the web UI (8006) and ping
+from `pve_firewall_admin_sources` in `ansible/playbooks/proxmox.yml`:
+
+- **The LAN, `192.168.1.0/24`.** Tailscale devices come in through the cluster's subnet router, so the
+  host sees them as a k3s node's LAN address. While k3s is down, only the LAN reaches the host.
+- **Tailscale's `100.64.0.0/10`.** Nothing uses it today; it's there for a host that runs Tailscale itself.
+- **Proxmox's built-in rules** also let the host's own network reach VNC (5900-5999), SPICE (3128),
+  migration (60000-60050) and corosync, and accept replies to connections the host opened.
+- **Everything else is dropped,** IPv6 included. Something added later that needs inbound connections
+  to the host (an NFSv3 mount's callbacks, a metrics exporter) needs a rule too.
+
+The VMs aren't filtered (their NICs have the firewall flag off), but once the firewall is on, all
+traffic through the bridge, Longhorn's replication included, goes through connection tracking, which
+drops packets it calls invalid. Connections open at the moment it goes on can drop. Afterwards check
+`kubectl get nodes`, Longhorn's volumes and OpenBao, and on the host
+`iptables -vnL PVEFW-FORWARD | grep INVALID` (the count should stay near zero).
+
+Tailscale devices arrive as a k3s node's address, and fail2ban never bans the nodes (they come from
+`inventory.yml`), so wrong web UI or SSH passwords over Tailscale don't cut Tailscale off for an hour.
+It also means fail2ban doesn't stop password guessing that comes in over Tailscale; the firewall still
+limits that to SSH and 8006 from your tailnet. When fail2ban first starts, it reads back the journal
+for each jail's window (2 days for the web UI), so another address with 3 recent failed logins is
+banned at once. Bans are enforced in
+fail2ban's own nftables table, ahead of the firewall's rules. Keep `nftables.service` disabled (the
+playbook stops if it isn't): its `/etc/nftables.conf` flushes every table, both of those included. If
+you ever switch the firewall to Proxmox's nftables backend (`nftables: 1` in `host.fw`), check that it
+leaves fail2ban's `f2b-table` alone.
+
+How the playbook avoids locking you out: it stops before changing anything if the machine you run it
+from, or the host itself, isn't in `pve_firewall_admin_sources`, or if `cluster.fw` or `host.fw` holds
+rules it didn't write. It writes the rules first and checks Proxmox read them, then starts a timer on the
+host that turns the firewall off after 5 minutes (`pve_firewall_rollback_minutes`), turns the firewall on,
+opens a new SSH connection and loads the web UI from your machine, and only then cancels the timer. A
+reboot in those 5 minutes cancels the timer but keeps the firewall on.
 
 ### If you're locked out of the Proxmox host
 
@@ -130,6 +170,13 @@ This runs four phases in order:
   `fail2ban-client set sshd unbanip <your ip>`. Bans end by themselves (SSH 10 min, web UI 1 h).
 - **SSH refuses you:** from that shell (or the machine's own screen), `rm /etc/ssh/sshd_config.d/10-hardening.conf`
   and `systemctl reload ssh`, add your key, then run `mise run configure` again.
+- **The firewall blocks you (SSH and the web UI both time out):** if `mise run configure` stopped at
+  a `Firewall |` step, wait 5 minutes: its timer turns the firewall off. Otherwise, at the machine's
+  own screen, log in as root and run `pvesh set /cluster/firewall/options --enable 0` (it takes about
+  10 s). Fix `pve_firewall_admin_sources` in `ansible/playbooks/proxmox.yml`, then run `mise run configure`
+  again; if it says a firewall file wasn't written by the playbook, check the file and add
+  `-e pve_firewall_replace_existing=true`. `pve-firewall stop` drops the rules at once, until the
+  service starts again; the next `mise run configure` stops and says so.
 
 ### Migrating a cluster that still runs k3s's bundled Traefik
 

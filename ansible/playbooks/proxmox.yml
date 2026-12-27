@@ -17,6 +17,24 @@
     #   fail2ban_ignoreip_extra: [192.168.1.0/24]
     # or `-e '{"fail2ban_ignoreip_extra": ["192.168.1.0/24"]}'` for one run.
     fail2ban_ignoreip_extra: []
+    # The k3s nodes are never banned either: Tailscale devices reach the host through the
+    # cluster's subnet router, so the host sees them as a node's address, and one device's wrong
+    # passwords would ban them all. Taken from the k3s_cp and k3s_workers hosts in inventory.yml.
+    fail2ban_ignoreip_k3s_nodes: >-
+      {{ (groups['k3s_cp'] | default([]) + groups['k3s_workers'] | default([]))
+         | map('extract', hostvars, 'ansible_host') | list }}
+    # Firewall (tasks/pve-firewall.yml): incoming traffic to the host is dropped except SSH, the web
+    # UI (8006) and ping from these networks. Tailscale devices reach the host through the cluster's
+    # subnet router, which forwards from a node's LAN address, so the LAN covers them; the
+    # Tailscale range is for a host that runs Tailscale itself. Set pve_firewall_manage: false to
+    # leave the firewall alone (it doesn't turn an existing one off).
+    pve_firewall_manage: true
+    pve_firewall_admin_sources: [192.168.1.0/24, 100.64.0.0/10]
+    # If this machine can't open a new SSH connection and load the web UI after the firewall goes
+    # on, the firewall turns itself off again after this many minutes.
+    pve_firewall_rollback_minutes: 5
+    # true once, to replace firewall files this playbook didn't write (a copy goes to /root/).
+    pve_firewall_replace_existing: false
 
   tasks:
     # Fail before changing anything: dropping the local backup cron without a
@@ -222,7 +240,7 @@
 
     - name: Install essentials
       ansible.builtin.apt:
-        name: [vim, htop, curl, tmux, lm-sensors, unattended-upgrades, fail2ban, python3-systemd]
+        name: [vim, htop, curl, tmux, lm-sensors, unattended-upgrades, fail2ban, python3-systemd, nftables]
         state: present
 
     # --- sshd ---
@@ -282,6 +300,21 @@
 
     # --- fail2ban: sshd and the web UI ---
 
+    # fail2ban bans in its own nftables table. nftables.service loads /etc/nftables.conf, which
+    # starts with `flush ruleset`: it would wipe those bans, and the Proxmox firewall's rules, on
+    # every start. Debian ships it disabled.
+    - name: Read the services
+      ansible.builtin.service_facts:
+
+    - name: Stop if nftables.service starts at boot
+      ansible.builtin.assert:
+        that: ansible_facts['services']['nftables.service']['status'] | default('disabled') != 'enabled'
+        fail_msg: >-
+          nftables.service is enabled. At boot it loads /etc/nftables.conf, whose `flush ruleset`
+          removes fail2ban's bans and the Proxmox firewall's rules. Run `systemctl disable nftables`
+          (move any rules you keep there into the Proxmox firewall), then run again.
+        quiet: true
+
     - name: Add the Proxmox web UI fail2ban filter
       ansible.builtin.copy:
         src: fail2ban-filter-proxmox.conf
@@ -301,7 +334,7 @@
       vars:
         fail2ban_ignoreip: >-
           {{ ([ansible_client_address] if ansible_client_address is match('^[0-9A-Fa-f.:]+$') else [])
-             + fail2ban_ignoreip_extra }}
+             + fail2ban_ignoreip_k3s_nodes + fail2ban_ignoreip_extra }}
       notify: Restart fail2ban
 
     - name: Start fail2ban at boot
@@ -390,6 +423,16 @@
       ansible.builtin.cron:
         name: "vzdump all VMs"
         state: absent
+
+    # --- Firewall (last, so the rest is in place if it stops) ---
+
+    # sshd and fail2ban changes take effect before the firewall goes on.
+    - name: Apply pending sshd and fail2ban changes
+      ansible.builtin.meta: flush_handlers
+
+    - name: Turn on the Proxmox firewall
+      ansible.builtin.include_tasks: tasks/pve-firewall.yml
+      when: pve_firewall_manage
 
   handlers:
     - name: Refresh the apt cache

@@ -1,7 +1,12 @@
 # Managed by ansible/playbooks/proxmox.yml.
 # Both jails read the journal: Proxmox VE 8 and 9 don't install rsyslog.
 [DEFAULT]
-# The address Ansible ran from is never banned, so the owner can't lock themselves out.
+# Ban in fail2ban's own nftables table, which runs before the Proxmox firewall's rules
+# (priority -1), so a ban holds even for addresses the firewall accepts.
+banaction = nftables
+banaction_allports = nftables[type=allports]
+# Never banned: the address Ansible ran from, so the owner can't lock themselves out, and the
+# k3s nodes, whose addresses Tailscale devices arrive from.
 ignoreip = {{ (['127.0.0.1/8', '::1'] + fail2ban_ignoreip) | join(' ') }}
 
 [sshd]
