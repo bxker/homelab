@@ -1,0 +1,99 @@
+# Uploads (CSV imports, logos). The web server and the worker both use it, so the worker runs on
+# the web server's node (the volume attaches to one node at a time).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sure-storage
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests: { storage: {{ .Values.storageSize | quote }} }
+---
+# Its first start sets up the database (bin/docker-entrypoint runs db:prepare), later ones migrate it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sure-web
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: sure, component: web }
+  template:
+    metadata:
+      labels: { app: sure, component: web }
+    spec:
+      {{- include "sure.pod" . | nindent 6 }}
+      # Next to the worker when it already runs, so the shared volume can attach for both
+      affinity:
+        podAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels: { app: sure, component: worker }
+      containers:
+        - name: web
+          {{- include "sure.container" . | nindent 10 }}
+          ports:
+            - { name: http, containerPort: 3000 }
+          startupProbe:
+            httpGet: { path: /up, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /up, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /up, port: http }
+            periodSeconds: 30
+            failureThreshold: 4
+          resources:
+            requests: { cpu: 100m, memory: 384Mi }
+            limits: { memory: 1Gi }
+---
+# Sidekiq: SimpleFIN syncs, imports and the other background jobs.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sure-worker
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: sure, component: worker }
+  template:
+    metadata:
+      labels: { app: sure, component: worker }
+    spec:
+      {{- include "sure.pod" . | nindent 6 }}
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels: { app: sure, component: web }
+      containers:
+        - name: worker
+          {{- include "sure.container" . | nindent 10 }}
+          command: [bundle, exec, sidekiq]
+          resources:
+            requests: { cpu: 50m, memory: 256Mi }
+            limits: { memory: 1Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sure
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector: { app: sure, component: web }
+  ports:
+    - { name: http, port: 80, targetPort: http }

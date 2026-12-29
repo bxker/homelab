@@ -261,7 +261,7 @@ domain first. Dex says who signed in, and oauth2-proxy lets in only the emails o
    on, also where it was already signed in. The client secrets need a restart:
    `kubectl -n sso rollout restart deploy`.
 4. Set `domain` in the `values.yaml` of `sso`, `prometheus-stack` (also in its `grafana.ini`), `longhorn`,
-   `adguard-home`, `traefik`, `openbao`, `vaultwarden`, `actual` and `vesta`, Seafile's `SEAFILE_SERVER_HOSTNAME`, and in `argocd/`,
+   `adguard-home`, `traefik`, `openbao`, `vaultwarden`, `sure` and `vesta`, Seafile's `SEAFILE_SERVER_HOSTNAME`, and in `argocd/`,
    and commit.
 5. Check: `https://longhorn.<domain>` asks you to sign in, and refuses an account that isn't on the
    list. Turn on two-step sign-in for every account on it.
@@ -269,7 +269,7 @@ domain first. Dex says who signed in, and oauth2-proxy lets in only the emails o
 | Address under `<domain>` | Who gets in |
 |---|---|
 | `longhorn`, `adguard`, `traefik` | The emails in `admins` |
-| `budget` | The emails in `admins`, then [Actual Budget's own password](../kubernetes/apps/workloads/actual/README.md) |
+| `finance` | The emails in `admins`, then [Sure's own accounts](../kubernetes/apps/workloads/sure/README.md) |
 | `grafana` | The owner, by GitHub account number (`prometheus-stack/values.yaml`), or its admin login |
 | `vesta` | Whoever linked their Vesta account in the app, or its password |
 | `argocd` | The owner, by GitHub account number (`argocd/argocd-rbac-cm.yaml`), or its `admin` login; nobody else sees anything |

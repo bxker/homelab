@@ -1,4 +1,4 @@
 apiVersion: v2
 name: backups
 version: 1.0.0
-description: Nightly encrypted copies of Actual Budget, Vesta, Vaultwarden, OpenBao and Seafile outside the house, and a test that restores them
+description: Nightly encrypted copies of Sure, Vesta, Vaultwarden, OpenBao and Seafile outside the house, and a test that restores them

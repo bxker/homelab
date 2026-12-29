@@ -1,82 +1,15 @@
+# Step 1 of removing Actual Budget, replaced by Sure (../sure). Only its volume is left, and its
+# sync-options no longer say Prune=false,Delete=false: once this has synced, the next step (deleting
+# this app) makes Argo CD delete it, and Longhorn (reclaim Delete) erases it.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: actual-data
   namespace: {{ .Release.Namespace }}
   annotations:
-    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    argocd.argoproj.io/sync-options: PruneLast=true
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: longhorn
   resources:
     requests: { storage: {{ .Values.size | quote }} }
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: actual
-  namespace: {{ .Release.Namespace }}
-spec:
-  replicas: 1
-  strategy: { type: Recreate }
-  selector:
-    matchLabels: { app: actual }
-  template:
-    metadata:
-      labels: { app: actual }
-    spec:
-      automountServiceAccountToken: false
-      enableServiceLinks: false
-      # The image's own user, which owns /data in it
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 1001
-        runAsGroup: 1001
-        fsGroup: 1001
-        seccompProfile: { type: RuntimeDefault }
-      containers:
-        - name: actual
-          image: actualbudget/actual-server:26.12.0@sha256:8d54b6672b0f006b24280899baa16feb84f68b4e79b14040aaaed4227ebe3316
-          env:
-            # Its own password, set on the first visit, behind the shared sign-in
-            - { name: ACTUAL_LOGIN_METHOD, value: password }
-            - { name: ACTUAL_ALLOWED_LOGIN_METHODS, value: password }
-            - { name: ACTUAL_PORT, value: "5006" }
-          ports:
-            - { name: http, containerPort: 5006 }
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities: { drop: [ALL] }
-          startupProbe:
-            httpGet: { path: /health, port: http }
-            periodSeconds: 5
-            failureThreshold: 30
-          readinessProbe:
-            httpGet: { path: /health, port: http }
-            periodSeconds: 10
-          livenessProbe:
-            httpGet: { path: /health, port: http }
-            periodSeconds: 30
-            failureThreshold: 4
-          resources:
-            requests: { cpu: 50m, memory: 128Mi }
-            limits: { memory: 512Mi }
-          volumeMounts:
-            - { name: data, mountPath: /data }
-            - { name: tmp, mountPath: /tmp }
-      volumes:
-        - name: data
-          persistentVolumeClaim: { claimName: actual-data }
-        - name: tmp
-          emptyDir: { sizeLimit: 256Mi }
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: actual
-  namespace: {{ .Release.Namespace }}
-spec:
-  selector: { app: actual }
-  ports:
-    - { name: http, port: 80, targetPort: http }
