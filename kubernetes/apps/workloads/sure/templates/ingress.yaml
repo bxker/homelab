@@ -1,10 +1,10 @@
 # https://<host>.<domain>: names under the home domain point to Traefik's Tailscale address, so
 # this opens only on the LAN and the tailnet. The shared sign-in (oauth2-proxy) comes first,
-# then Actual's own password.
+# then Sure's own account login.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: actual-door
+  name: sure-door
   namespace: {{ .Release.Namespace }}
   annotations:
     traefik.ingress.kubernetes.io/router.middlewares: sso-admins@kubernetescrd
@@ -18,6 +18,6 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: actual
+                name: sure
                 port:
                   name: http

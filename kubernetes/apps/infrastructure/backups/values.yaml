@@ -4,14 +4,25 @@ image: restic/restic:0.20.0
 # they attach to one node at a time, so the copy runs on the same one.
 # `live`: an app with SQLite in use. Its `script` first copies the live volume (`claim`, read-only)
 # to /data/<app> with SQLite's backup API, and checks the copy; restic sends only that copy.
+# `dump`: an app with a database server. Its `script` runs first in `image` (a key below) with
+# `env`, and writes the dump to /data/database. `only`: what the restore test unpacks, if not all.
+# `testUser`: who the restore test runs as, when not `user`.
 apps:
-  actual:
+  sure:
     schedule: "15 5 * * *"
-    user: 1001
-    group: 1001
-    pod: { app: actual }
-    live: { claim: actual-data, script: snapshot-actual.py }
-    volumes: {}
+    user: 1000    # Sure's files belong to its rails user
+    group: 1000
+    testUser: 999    # PostgreSQL's own user, which starts the test server
+    pod: { app: sure, component: web }
+    dump:
+      image: postgresImage
+      script: dump-sure.sh
+      env:
+        - { name: PGPASSWORD, secret: sure, key: POSTGRES_PASSWORD }
+        - { name: POSTGRES_USER, value: sure }
+        - { name: POSTGRES_DB, value: sure_production }
+    volumes:
+      files: sure-storage    # uploads (imports, logos)
   vaultwarden:
     schedule: "0 5 * * *"
     user: 1000
@@ -38,9 +49,16 @@ apps:
     user: 0    # Seafile's files belong to root
     group: 0
     pod: { app: seafile }
+    dump:
+      image: mariadbImage
+      script: dump.sh
+      env:
+        - { name: MYSQL_PWD, secret: seafile-mariadb-secret, key: MARIADB_ROOT_PASSWORD }
+    only: /data/database
     volumes:
       files: seafile-data
 # To try a restored copy. Keep equal to what the apps run.
 openbaoImage: quay.io/openbao/openbao:2.5.5
 mariadbImage: mariadb:11.4
+postgresImage: postgres:18.7-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
 pythonImage: python:3.14.8-slim-trixie

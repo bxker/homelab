@@ -5,7 +5,7 @@ metadata:
   namespace: argocd
   # Workloads only: deleting this Application also deletes what it deployed.
   # Infrastructure apps (Longhorn, OpenBao, ...) never cascade, see CLAUDE.md.
-  # The data volume is exempt (Prune=false,Delete=false in templates/actual.yaml).
+  # Its volume is no longer exempt: deleting this Application deletes it.
   finalizers:
     - resources-finalizer.argocd.argoproj.io
   annotations:

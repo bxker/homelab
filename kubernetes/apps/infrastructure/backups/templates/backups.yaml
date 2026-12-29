@@ -44,6 +44,12 @@ data:
   {{ $f }}: |
     {{- $.Files.Get (printf "files/%s" $f) | nindent 4 }}
   {{- end }}
+  {{- with $a.dump }}
+  {{- if ne .script "dump.sh" }}
+  {{ .script }}: |
+    {{- $.Files.Get (printf "files/%s" .script) | nindent 4 }}
+  {{- end }}
+  {{- end }}
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -88,15 +94,21 @@ spec:
                 - { name: live, mountPath: /live, readOnly: true }
                 - { name: snapshot, mountPath: /snapshot }
               resources: {{ include "backups.resources" $ }}
-          {{- else if eq $app "seafile" }}
+          {{- else if $a.dump }}
           initContainers:
             - name: dump
-              image: {{ $.Values.mariadbImage }}
-              command: ["bash", "/scripts/dump.sh"]
+              image: {{ index $.Values $a.dump.image }}
+              command: ["bash", "/scripts/{{ $a.dump.script }}"]
               env:
-                - name: MYSQL_PWD
+                {{- range $a.dump.env }}
+                - name: {{ .name }}
+                  {{- if .secret }}
                   valueFrom:
-                    secretKeyRef: { name: seafile-mariadb-secret, key: MARIADB_ROOT_PASSWORD }
+                    secretKeyRef: { name: {{ .secret }}, key: {{ .key }} }
+                  {{- else }}
+                  value: {{ .value | quote }}
+                  {{- end }}
+                {{- end }}
               securityContext: {{ include "backups.locked" $a }}
               volumeMounts:
                 - { name: scripts, mountPath: /scripts, readOnly: true }
@@ -118,7 +130,7 @@ spec:
                 {{- range $dir, $claim := $a.volumes }}
                 - { name: {{ $dir }}, mountPath: /data/{{ $dir }}, readOnly: true }
                 {{- end }}
-                {{- if eq $app "seafile" }}
+                {{- if $a.dump }}
                 - { name: database, mountPath: /data/database, readOnly: true }
                 {{- end }}
               resources: {{ include "backups.resources" $ }}
@@ -137,7 +149,7 @@ spec:
             - name: {{ $dir }}
               persistentVolumeClaim: { claimName: {{ $claim }} }
             {{- end }}
-            {{- if eq $app "seafile" }}
+            {{- if $a.dump }}
             - name: database
               emptyDir: {}
             {{- end }}
@@ -165,8 +177,8 @@ spec:
           automountServiceAccountToken: false
           enableServiceLinks: false
           securityContext:
-            runAsUser: {{ $a.user | default 999 }}    # MariaDB doesn't start as root
-            runAsGroup: {{ $a.group | default 999 }}
+            runAsUser: {{ $a.testUser | default $a.user | default 999 }}    # MariaDB doesn't start as root
+            runAsGroup: {{ $a.testUser | default $a.group | default 999 }}
             runAsNonRoot: true
             seccompProfile: { type: RuntimeDefault }
           initContainers:
@@ -174,15 +186,15 @@ spec:
               image: {{ $.Values.image }}
               command: ["sh", "/scripts/fetch.sh"]
               {{- include "backups.restic" $app | nindent 14 }}
-                {{- if eq $app "seafile" }}
-                - { name: ONLY, value: /data/database }
+                {{- with $a.only }}
+                - { name: ONLY, value: {{ . }} }
                 {{- end }}
               securityContext: {{ include "backups.locked" dict }}
               volumeMounts: {{ include "backups.testMounts" $ }}
               resources: {{ include "backups.resources" $ }}
           containers:
             - name: try
-              image: {{ get (dict "openbao" $.Values.openbaoImage "seafile" $.Values.mariadbImage "vaultwarden" $.Values.pythonImage "actual" $.Values.pythonImage) $app | default $.Values.image }}
+              image: {{ get (dict "openbao" $.Values.openbaoImage "seafile" $.Values.mariadbImage "vaultwarden" $.Values.pythonImage "sure" $.Values.postgresImage) $app | default $.Values.image }}
               command: ["sh", "/scripts/try-{{ $app }}.sh"]
               securityContext: {{ include "backups.locked" dict }}
               volumeMounts: {{ include "backups.testMounts" $ }}

@@ -1,0 +1,12 @@
+# Sure opens at https://<host>.<domain>. Change the name here only: the Ingress and Sure's own
+# settings follow it. Keep `domain` equal to home-domain/values.yaml.
+host: finance
+domain: home.jacob.digital
+image: ghcr.io/we-promise/sure:0.7.0@sha256:80826f1e94f10f3b7d494fdb42ed12ace13ff4f3a40c274b8c3e96e304efab92
+# Keep equal to postgresImage in infrastructure/backups/values.yaml: pg_dump must match the server.
+postgresImage: postgres:18.7-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+redisImage: redis:8.8.6-alpine@sha256:4b830f6ad71812b89ad3b7763b41db50258020b466deed3be33cfd60b40a0180
+# Longhorn space is tight: two copies of each. The database is accounts and transactions (small);
+# storage holds uploads such as CSV imports and logos.
+databaseSize: 2Gi
+storageSize: 1Gi

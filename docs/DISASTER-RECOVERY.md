@@ -7,7 +7,7 @@ it uses:
   PBS on another machine (`homelab-nightly`, [Step 8 of GETTING-STARTED](GETTING-STARTED.md#step-8-vm-backups-proxmox-backup-server)).
   Kept: 7 daily, 4 weekly and 3 monthly. A restored VM comes back with everything on its disk,
   Longhorn data included.
-- **B2:** `infrastructure/backups` encrypts **Actual Budget, Vesta, Vaultwarden, OpenBao and Seafile** with restic every night
+- **B2:** `infrastructure/backups` encrypts **Sure, Vesta, Vaultwarden, OpenBao and Seafile** with restic every night
   and sends each to its own repository in a Backblaze B2 bucket. This is the copy to use when the
   VMs can't come back. Anything else on a Longhorn volume then comes back empty.
 
@@ -49,7 +49,7 @@ installed:
 
 ```bash
 export AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=… RESTIC_PASSWORD=…
-export RESTIC_REPOSITORY=s3:https://<endpoint>/<bucket>/<app>   # <app>: actual, vesta, vaultwarden, openbao or seafile
+export RESTIC_REPOSITORY=s3:https://<endpoint>/<bucket>/<app>   # <app>: sure, vesta, vaultwarden, openbao or seafile
 restic snapshots
 ```
 
@@ -262,7 +262,7 @@ until #21 is done.
 
 ## The cluster is lost, the Proxmox host is fine
 
-Order: OpenBao first (the other apps need its secrets), then Seafile, Vesta, Vaultwarden and Actual Budget.
+Order: OpenBao first (the other apps need its secrets), then Seafile, Vesta, Vaultwarden and Sure.
 
 1. Rebuild: `mise run rebuild` destroys what's left of the VMs and makes new ones. If the VMs are
    already gone, clear their old SSH host keys (the command at the end of
@@ -285,7 +285,7 @@ Order: OpenBao first (the other apps need its secrets), then Seafile, Vesta, Vau
 
    Don't sync app-of-apps by hand while Vesta is paused: that puts Vesta's Application back, with
    its auto-sync on.
-6. [Restore Seafile](#seafile), [Vesta](#vesta), [Vaultwarden](#vaultwarden) and [Actual Budget](#actual-budget). They don't depend on each other.
+6. [Restore Seafile](#seafile), [Vesta](#vesta), [Vaultwarden](#vaultwarden) and [Sure](#sure). They don't depend on each other.
 7. The next night, check that each `<app>-backup` log ends with `RESULT: <app> is backed up`.
 
 ## One app's data is lost, the cluster is fine
@@ -294,7 +294,7 @@ Order: OpenBao first (the other apps need its secrets), then Seafile, Vesta, Vau
   `workloads/vesta/values.yaml` ([its README](../kubernetes/apps/workloads/vesta/README.md)). Only if
   that volume is lost too, [restore it from B2](#vesta).
 - **Vaultwarden:** [restore into a fresh volume](#vaultwarden).
-- **Actual Budget:** [the steps below](#actual-budget).
+- **Sure:** [the steps below](#sure).
 - **OpenBao** or **Seafile:** the same steps as below. The restore replaces what's on the volume.
   On the same cluster OpenBao doesn't need `mise run vault-setup` again (running it is harmless).
 
@@ -431,26 +431,28 @@ with the vaultwarden repository and a known good snapshot ID instead of latest.
    in Git for both the workload and backup job before resuming reconciliation and backups.
    Run a new backup and restore test. Protect and retire temporary copies securely.
 
-## Actual Budget
+## Sure
 
-The copy holds Actual's whole `/data`. It starts by itself on an empty volume, so the restore
-replaces what that fresh start wrote. Use the
+The copy holds a `pg_dump` of Sure's database and its uploads (`/rails/storage`). Sure starts by
+itself on empty volumes and sets up an empty database, so the restore replaces it. Use the
 [restic instructions](../kubernetes/apps/infrastructure/backups/README.md#restore-for-real) with the
-`actual` repository.
+`sure` repository. `secret/sure` must come back with OpenBao first: its `secret_key_base` decrypts
+what Sure keeps of SimpleFIN, so a different one leaves the restored connections unusable.
 
-1. Pause ArgoCD for `actual` and `backups`, suspend `actual-backup` and scale the Deployment to zero:
-   `kubectl -n actual scale deployment/actual --replicas=0`.
-2. Check the copy (it ends with `budgets: <how many>`):
+1. Pause ArgoCD for `sure` and `backups`, suspend `sure-backup`, and stop Sure while keeping its
+   database running: `kubectl -n sure scale deployment/sure-web deployment/sure-worker --replicas=0`.
+2. Load the dump over the empty database (it replaces every table):
 
    ```bash
-   python3 kubernetes/apps/infrastructure/backups/files/snapshot-actual.py --verify restored/data/actual
+   kubectl -n sure cp restored/data/database/sure.dump deploy/sure-postgres:/tmp/sure.dump
+   kubectl -n sure exec deploy/sure-postgres -- pg_restore -U sure -d sure_production --clean --if-exists --no-owner /tmp/sure.dump
+   kubectl -n sure exec deploy/sure-postgres -- rm /tmp/sure.dump
    ```
-3. With a temporary pod that mounts `actual-data`, empty the volume and copy in the contents of
-   `restored/data/actual/` (`server-files/`, `user-files/`, `.migrate`), owned by UID and GID 1001.
-   Remove the pod.
-4. Scale back to one replica and resume ArgoCD. Sign in at `https://budget.<home domain>` with the
-   server password the copy was made with, and open each budget. A device that still has a newer
-   local copy may offer to upload it: accept only if that copy is the one you trust.
+
+3. With a temporary pod that mounts `sure-storage`, copy in the contents of `restored/data/files/`,
+   owned by UID and GID 1000. Remove the pod.
+4. Scale both back to one replica and resume ArgoCD. Sign in at `https://finance.<home domain>` and
+   open an account; a SimpleFIN sync from Settings shows that its connection still works.
 
 ## Vesta
 
