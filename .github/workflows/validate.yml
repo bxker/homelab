@@ -78,6 +78,9 @@ jobs:
       - name: Vaultwarden snapshots include committed WAL data and reject incomplete attachments
         run: python3 .github/scripts/test_vaultwarden.py
 
+      - name: Actual Budget snapshots copy open databases and reject damaged budgets
+        run: python3 .github/scripts/test_actual.py
+
       # Backs up and restores made-up data with the real jobs
       - name: Backups can be restored
         run: '"$RUNNER_TEMP/venv/bin/python" .github/scripts/check-backups.py "$RUNNER_TEMP/render"'

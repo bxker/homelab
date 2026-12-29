@@ -1,4 +1,4 @@
-{{- range $ns := list "vesta" "vaultwarden" }}
+{{- range $ns := list "actual" "vesta" "vaultwarden" }}
 ---
 # Backup pods may reach DNS and public HTTPS.
 apiVersion: networking.k8s.io/v1

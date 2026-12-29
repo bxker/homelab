@@ -12,11 +12,14 @@ import io
 import json
 import pathlib
 import secrets
+import sqlite3
 import subprocess
 import sys
 import tarfile
 import tempfile
 import time
+import zipfile
+from contextlib import closing
 
 import yaml
 
@@ -27,6 +30,8 @@ class Loader(yaml.SafeLoader):
 
 Loader.add_constructor("tag:yaml.org,2002:value", lambda loader, node: loader.construct_scalar(node))
 docs = [d for d in yaml.safe_load_all((pathlib.Path(sys.argv[1]) / "backups.yaml").read_text()) if d]
+APPS_LIVE = {app: {**a["live"], "user": a["user"], "group": a["group"]} for app, a in
+             yaml.safe_load(pathlib.Path("kubernetes/apps/infrastructure/backups/values.yaml").read_text())["apps"].items() if a.get("live")}
 find = lambda kind, ns, name: next(d for d in docs if (d["kind"], d["metadata"]["namespace"], d["metadata"]["name"]) == (kind, ns, name))
 S3 = "rclone/rclone:1.76.1"
 MARKER = "made-up-and-readable"   # in all the data, and so not allowed in the bucket
@@ -99,6 +104,9 @@ def run(app, job, data, password="made-up"):
         said += r.stdout + r.stderr
         if r.returncode:
             return False, said
+    if app == "actual" and job == "restore-test":
+        check("Actual: the budget came back intact",
+              root(at["restore"], f"unzip -p /v/data/actual/user-files/file-*.blob db.sqlite | grep -c {MARKER}").strip() == "1")
     if app == "vaultwarden" and job == "restore-test":
         check("Vaultwarden: the attachment came back intact",
               root(at["restore"], "cat /v/data/vaultwarden/attachments/test/item").strip() == MARKER)
@@ -252,7 +260,78 @@ def vaultwarden_data():
     return {"live": vol}
 
 
-APPS = {"vaultwarden": (vaultwarden_data, "Vaultwarden database, key and attachments checked"),
+# Run inside the Actual server's container (it has node, and no curl): sign in, upload a budget
+# as the app does, then send it one change so the server writes the budget's own database.
+ACTUAL_CLIENT = """
+import { create, toBinary, SyncRequestSchema, MessageEnvelopeSchema, MessageSchema, Timestamp } from "/app/node_modules/@actual-app/crdt/dist/index.js";
+import { readFileSync } from "node:fs";
+const [password, fileId, marker] = process.argv.slice(1);   // node -e: no script name
+const call = async (path, init) => {
+  const r = await fetch("http://localhost:5006" + path, init);
+  if (!r.ok) throw new Error(`${path}: ${r.status} ${await r.text()}`);
+  return r;
+};
+const json = { "content-type": "application/json" };
+await call("/account/bootstrap", { method: "POST", headers: json, body: JSON.stringify({ password }) });
+const token = (await (await call("/account/login", { method: "POST", headers: json, body: JSON.stringify({ password }) })).json()).data.token;
+const { groupId } = await (await call("/sync/upload-user-file", { method: "POST", body: readFileSync(0),
+  headers: { "x-actual-token": token, "x-actual-name": "Home", "x-actual-file-id": fileId, "x-actual-format": "2", "content-type": "application/encrypted-file" } })).json();
+const content = toBinary(MessageSchema, create(MessageSchema, { dataset: "notes", row: "x", column: "note", value: "S:" + marker }));
+const timestamp = new Timestamp(Date.now(), 0, "0123456789ABCDEF").toString();
+await call("/sync/sync", { method: "POST", headers: { "x-actual-token": token, "content-type": "application/actual-sync" },
+  body: toBinary(SyncRequestSchema, create(SyncRequestSchema, { fileId, groupId, since: "1970-01-01T00:00:00.000Z-0000-0000000000000000",
+    messages: [create(MessageEnvelopeSchema, { timestamp, isEncrypted: false, content })] })) });
+console.log(groupId);
+"""
+
+
+def actual_data():
+    """The real server, signed in to and with a budget, still running while it is copied."""
+    docs = list(yaml.safe_load_all((pathlib.Path(sys.argv[1]) / "actual.yaml").read_text()))
+    ingress = next(d for d in docs if d["kind"] == "Ingress")
+    check("Actual: behind the shared sign-in", (ingress["metadata"].get("annotations") or {}).get(
+        "traefik.ingress.kubernetes.io/router.middlewares") == "sso-admins@kubernetescrd")
+    spec = next(d for d in docs if d["kind"] == "Deployment")["spec"]["template"]["spec"]
+    container, context = spec["containers"][0], spec["securityContext"]
+    claim = next(v["persistentVolumeClaim"]["claimName"] for v in spec["volumes"] if "persistentVolumeClaim" in v)
+    live = APPS_LIVE["actual"]
+    check("Actual: the backup copies the volume the app uses", claim == live["claim"], (claim, live))
+    check("Actual: the backup runs as the app's user", (context["runAsUser"], context["runAsGroup"]) == (live["user"], live["group"]))
+    vol = volume("actual")
+    root(vol, f"chown {context['runAsUser']}:{context['runAsGroup']} /v")
+    env = {e["name"]: e["value"] for e in container["env"]}
+    name = docker("run", "-d", "--read-only", "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+                  "--user", f"{context['runAsUser']}:{context['runAsGroup']}", "--tmpfs", "/tmp", "-v", f"{vol}:/data",
+                  *[x for k, v in env.items() for x in ("-e", f"{k}={v}")], container["image"]).stdout.strip()
+    made.append(("rm", "-f", name))
+    probe = "fetch('http://localhost:5006/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+    for _ in range(40):
+        result = docker("exec", name, "node", "-e", probe, check=False)
+        if not result.returncode:
+            break
+        time.sleep(0.5)
+    check("Actual starts", not result.returncode, docker("logs", name, check=False).stderr)
+    budget = io.BytesIO()
+    with tempfile.TemporaryDirectory() as d:
+        with closing(sqlite3.connect(pathlib.Path(d) / "db.sqlite")) as db:
+            db.execute("CREATE TABLE notes (id TEXT, note TEXT)")
+            db.execute("INSERT INTO notes VALUES ('x', ?)", (MARKER,))
+            db.commit()
+        with zipfile.ZipFile(budget, "w") as z:
+            z.write(pathlib.Path(d) / "db.sqlite", "db.sqlite")
+            z.writestr("metadata.json", json.dumps({"id": "home", "budgetName": MARKER}))
+    file_id = "3c9d8e2a-1b2c-4d5e-8f90-123456789abc"
+    r = subprocess.run(["docker", "exec", "-i", name, "node", "--input-type=module", "-e", ACTUAL_CLIENT, "made-up-password", file_id, MARKER],
+                       input=budget.getvalue(), capture_output=True)
+    check("Actual: signed in, a budget uploaded and changed", not r.returncode, r.stderr.decode())
+    group = r.stdout.decode().strip()
+    check("Actual: the budget's changes are in their own database",
+          root(vol, "ls /v/user-files").split() == [f"file-{file_id}.blob", f"group-{group}.sqlite"], root(vol, "ls -R /v"))
+    return {"live": vol}
+
+
+APPS = {"actual": (actual_data, "budgets: 1"),
+        "vaultwarden": (vaultwarden_data, "Vaultwarden database, key and attachments checked"),
         "vesta": (vesta_data, "households: 1, photos: 1"), "openbao": (openbao_data, "asks for its unseal keys"), "seafile": (seafile_data, "users: 1, libraries: 2")}
 
 

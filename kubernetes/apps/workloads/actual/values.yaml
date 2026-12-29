@@ -1,0 +1,6 @@
+# Actual Budget opens at https://<host>.<domain>. Change the name here only: the Ingress and
+# the README's steps follow it. Keep `domain` equal to home-domain/values.yaml.
+host: budget
+domain: home.jacob.digital
+# Every budget, the server password and sessions (a few MB per budget)
+size: 2Gi
