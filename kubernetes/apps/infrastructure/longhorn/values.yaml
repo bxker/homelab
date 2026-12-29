@@ -7,6 +7,14 @@ longhorn:
   defaultSettings:
     defaultReplicaCount: 2
     storageMinimalAvailablePercentage: 15
+    # How much Longhorn promises against each disk's schedulable space (its size minus the 30%
+    # it keeps back). At 100% the volumes' full sizes, two copies each, can outgrow the disks while
+    # they hold far less data, and then a new volume can't be placed. 200% lets reservations reach
+    # twice that space; storageMinimalAvailablePercentage still stops new copies on a disk under
+    # 15% free. A disk can now fill if volumes grow, and it is each VM's only disk, so k3s,
+    # containerd and the OS run out too. Prometheus (capped at 8 GB of its 10) and Seafile are the
+    # ones that really grow; node-exporter's filesystem alerts go to Signal.
+    storageOverProvisioningPercentage: 200
     replicaAutoBalance: best-effort
 
   persistence:
