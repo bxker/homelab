@@ -12,6 +12,8 @@
 - { name: REDIS_URL, value: "redis://sure-redis:6379/1" }
 # Made by the tmpdir init container (sure.pod)
 - { name: TMPDIR, value: /tmp/sure }
+# The image's /home/rails is read-only here, and Bundler warns about it at every start
+- { name: HOME, value: /tmp/sure }
 - name: POSTGRES_PASSWORD
   valueFrom:
     secretKeyRef: { name: sure, key: POSTGRES_PASSWORD }
