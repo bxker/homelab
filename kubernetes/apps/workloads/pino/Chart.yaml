@@ -1,4 +1,0 @@
-apiVersion: v2
-name: pino
-version: 1.0.0
-description: Vesta's old volumes from when it was Pino, no longer protected; deleting this app deletes them
