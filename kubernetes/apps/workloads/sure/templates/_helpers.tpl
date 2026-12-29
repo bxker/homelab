@@ -10,6 +10,8 @@
 - { name: POSTGRES_USER, value: sure }
 - { name: POSTGRES_DB, value: sure_production }
 - { name: REDIS_URL, value: "redis://sure-redis:6379/1" }
+# Made by the tmpdir init container (sure.pod)
+- { name: TMPDIR, value: /tmp/sure }
 - name: POSTGRES_PASSWORD
   valueFrom:
     secretKeyRef: { name: sure, key: POSTGRES_PASSWORD }
@@ -29,6 +31,22 @@ securityContext:
   fsGroup: 1000
   fsGroupChangePolicy: OnRootMismatch
   seccompProfile: { type: RuntimeDefault }
+# Kubernetes makes an emptyDir world-writable without the sticky bit, and Ruby refuses such a folder
+# as its temporary folder ("could not find a temporary directory"): no form with a file, no
+# onboarding. TMPDIR is a folder inside /tmp that only Sure's user can write.
+initContainers:
+  - name: tmpdir
+    image: {{ .Values.image }}
+    command: [mkdir, -p, -m, "700", /tmp/sure]
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities: { drop: [ALL] }
+    volumeMounts:
+      - { name: tmp, mountPath: /tmp }
+    resources:
+      requests: { cpu: 10m, memory: 16Mi }
+      limits: { memory: 64Mi }
 volumes:
   - name: storage
     persistentVolumeClaim: { claimName: sure-storage }
