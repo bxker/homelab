@@ -256,24 +256,35 @@ def vaultwarden_data():
 
 
 def start(pod, name, alias, data):
-    """Starts a rendered pod's first container as Kubernetes would: its user, image, env (a Secret's
-    values are made up, the same everywhere), a read-only root, and emptyDirs as tmpfs."""
+    """Starts a rendered pod as Kubernetes would: its init containers, then its first container, each
+    with its user, image, env (a Secret's values are made up, the same everywhere) and a read-only
+    root. An emptyDir is a volume made as the kubelet makes one: owned by root and the pod's fsGroup,
+    world-writable and without the sticky bit, which Ruby refuses as a temporary folder."""
     spec, c = pod["spec"], pod["spec"]["containers"][0]
-    user = f"{spec['securityContext']['runAsUser']}:{spec['securityContext']['runAsGroup']}"
+    context = spec["securityContext"]
+    user = f"{context['runAsUser']}:{context['runAsGroup']}"
     kinds = {v["name"]: v for v in spec["volumes"]}
-    mounts = []
-    for m in c.get("volumeMounts", []):
-        if "emptyDir" in kinds[m["name"]]:
-            mounts += ["--tmpfs", f"{m['mountPath']}:uid={user.split(':')[0]},gid={user.split(':')[1]}"]
-        else:
-            mounts += ["-v", f"{data[m['name']]}:{m['mountPath']}"]
-    env = {e["name"]: e.get("value", "made-up") for e in c.get("env", [])}
+    for v in spec["volumes"]:
+        if "emptyDir" in v:
+            data[v["name"]] = volume(f"{name}-{v['name']}")
+            group = context.get("fsGroup")
+            root(data[v["name"]], f"chown 0:{group} /v && chmod 2777 /v" if group is not None else "chmod 0777 /v")
+
+    def args(box):
+        # nocopy: Docker would otherwise copy the image's folder, its permissions too, into the empty volume
+        mounts = [x for m in box.get("volumeMounts", []) for x in (
+            "-v", f"{data[m['name']]}:{m['mountPath']}" + (":nocopy" if "emptyDir" in kinds[m["name"]] else ""))]
+        env = {e["name"]: e.get("value", "made-up") for e in box.get("env", [])}
+        return ["--network", "check-backups", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+                "--user", user, *mounts, *[x for k, v in env.items() for x in ("-e", f"{k}={v}")],
+                *(["--entrypoint", box["command"][0]] if box.get("command") else []),
+                box["image"], *box.get("command", [])[1:], *box.get("args", [])]
+
+    for init in spec.get("initContainers", []):
+        result = docker("run", "--rm", *args(init), check=False)
+        check(f"{alias}: init container {init['name']} runs", not result.returncode, result.stdout + result.stderr)
     made.append(("rm", "-f", name))
-    docker("run", "-d", "--name", name, "--network", "check-backups", "--network-alias", alias, "--read-only",
-           "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", user, *mounts,
-           *[x for k, v in env.items() for x in ("-e", f"{k}={v}")],
-           *[x for x in (["--entrypoint", c["command"][0]] if c.get("command") else [])],
-           c["image"], *c.get("command", [])[1:], *c.get("args", []))
+    docker("run", "-d", "--name", name, "--network-alias", alias, *args(c))
     return c
 
 
@@ -303,6 +314,14 @@ def sure_data():
             break
         time.sleep(2)
     check("Sure starts and sets up its database", not result.returncode, (lambda r: r.stdout + r.stderr)(docker("logs", "--tail", "40", "check-sure-web", check=False)))
+    # A form with a file, as onboarding sends: Rack writes the file to a temporary folder before
+    # Rails looks at the form, so a 500 here means Sure can't write one.
+    upload = ["ruby", "-rnet/http", "-e", "r = Net::HTTP::Post.new('/sessions'); "
+              "r.set_form([['upload', 'made-up', {filename: 'a.txt'}]], 'multipart/form-data'); "
+              "c = Net::HTTP.start('localhost', 3000) { |h| h.request(r) }.code; puts c; exit c != '500'"]
+    result = docker("exec", "check-sure-web", *upload, check=False)
+    check("Sure takes a form with a file (it can write temporary files)", not result.returncode,
+          result.stdout + docker("logs", "--tail", "40", "check-sure-web", check=False).stderr)
     psql = lambda sql: docker("exec", "check-sure-postgres", "psql", "-U", "sure", "-d", "sure_production", "-tAc", sql).stdout.strip()
     check("Sure: its tables are there", int(psql("SELECT count(*) FROM schema_migrations")) > 0 and psql("SELECT to_regclass('users')") == "users")
     psql(f"CREATE TABLE check_marker (note text); INSERT INTO check_marker VALUES ('{MARKER}')")
