@@ -7,6 +7,12 @@ longhorn:
   defaultSettings:
     defaultReplicaCount: 2
     storageMinimalAvailablePercentage: 15
+    # How much Longhorn promises against each disk's schedulable space (its size minus the 30%
+    # it keeps back). At 100% the volumes' full sizes, two copies each, can outgrow the disks while
+    # they hold far less data, and then a new volume can't be placed. 200% lets reservations reach
+    # twice that space; storageMinimalAvailablePercentage still stops new copies on a disk under
+    # 15% free. Watch real use on the Longhorn Node page: a disk can now fill if volumes grow.
+    storageOverProvisioningPercentage: 200
     replicaAutoBalance: best-effort
 
   persistence:
