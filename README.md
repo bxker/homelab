@@ -92,7 +92,6 @@ homelab/
 │       └── workloads/
 │           ├── actual/        ← Actual Budget (see its README)
 │           ├── seafile/
-│           ├── pino/          ← Vesta's old volumes, until the move is checked
 │           ├── vaultwarden/   ← Password manager (see its README)
 │           └── vesta/         ← Vesta (github.com/bxker/vesta)
 │

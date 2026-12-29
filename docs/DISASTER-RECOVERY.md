@@ -275,7 +275,7 @@ Order: OpenBao first (the other apps need its secrets), then Seafile, Vesta, Vau
 4. Once you resume ArgoCD, External Secrets (wave 5) syncs by itself and the later waves follow.
    `kubectl get externalsecret -A` shows every one `SecretSynced`.
 5. Apply the `backups` app yourself, so Vesta's restore can reach B2 through its `backup-egress`
-   NetworkPolicy. app-of-apps holds it (wave 11) behind Vesta, which can't start yet (see [Vesta](#vesta)):
+   NetworkPolicy. app-of-apps may hold it (wave 11) behind Vesta (wave 10), which stays paused for its restore:
 
    ```bash
    kubectl apply -f kubernetes/apps/infrastructure/backups/application.yaml
@@ -456,11 +456,6 @@ replaces what that fresh start wrote. Use the
 The copy holds the `vesta-backups` volume: Vesta's nightly archives and every photo. Vesta then puts
 one archive back itself, as its README describes.
 
-On a rebuilt cluster Vesta doesn't start on its own yet: until the move from `pino` is finished, its
-`fetch-old-data` step waits for the old volumes whenever `vesta-data` has no `accounts.json`. So the
-restore also puts the newest archive's `accounts.json` there. Vesta's own restore then replaces it
-with the whole archive.
-
 1. Pause ArgoCD for `vesta` and give the restore the bucket (`app=vesta`), as above.
 2. Stop Vesta: `kubectl -n vesta scale deployment vesta --replicas=0`, then
    `kubectl -n vesta wait --for=delete pod -l app=vesta --timeout=5m`.
@@ -486,22 +481,15 @@ with the whole archive.
              set -eu
              restic restore "$SNAPSHOT:/data/backups" --target /backups --delete
              newest=$(ls /backups/vesta-????-??-??.tar.gz | tail -n 1)
-             if [ ! -e /data/accounts.json ]; then
-               mkdir /tmp/newest
-               tar -xzf "$newest" -C /tmp/newest
-               cp /tmp/newest/accounts.json /data/accounts.json
-               chown 1000:1000 /data/accounts.json
-             fi
              name=${newest##*/vesta-}
              echo "RESULT: restored. In values.yaml: restore: \"${name%.tar.gz}\""
          envFrom: [{ secretRef: { name: restore-bucket } }]
          env:
            - { name: SNAPSHOT, value: "<snapshot ID>" }
            - { name: RESTIC_CACHE_DIR, value: /tmp/cache }
-         volumeMounts: [{ name: backups, mountPath: /backups }, { name: data, mountPath: /data }]
+         volumeMounts: [{ name: backups, mountPath: /backups }]
      volumes:
        - { name: backups, persistentVolumeClaim: { claimName: vesta-backups } }
-       - { name: data, persistentVolumeClaim: { claimName: vesta-data } }
    EOF
    kubectl -n vesta logs -f restore-vesta
    ```
