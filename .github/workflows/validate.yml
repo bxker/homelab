@@ -119,7 +119,15 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet ansible-core==2.21.5 ansible-lint==26.10.1
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/venv/bin/ansible-galaxy" collection install -r ansible/requirements.yml
+          # Galaxy has outages (503s on 2026-12-26/27). Then, only while requirements.yml still pins
+          # ansible.posix 2.2.2, take that release from GitHub at the 2.2.2 tag's commit; any other
+          # version fails here rather than going green on 2.2.2. Renovate bumps only requirements.yml,
+          # so update both by hand on a bump, or remove this (bxker/homelab#181).
+          "$RUNNER_TEMP/venv/bin/ansible-galaxy" collection install -r ansible/requirements.yml \
+            || { grep -qE '^\s+version: 2\.2\.2$' ansible/requirements.yml \
+              && echo "::warning::Galaxy install failed; installing ansible.posix 2.2.2 from GitHub" \
+              && "$RUNNER_TEMP/venv/bin/ansible-galaxy" collection install \
+                'git+https://github.com/ansible-collections/ansible.posix.git,e98d9a0756458be1ac710988498000973889075c'; }
 
       - run: ansible-lint ansible/playbooks/k3s.yml ansible/playbooks/k3s-upgrade.yml ansible/playbooks/proxmox.yml
 
