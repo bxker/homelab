@@ -30,6 +30,7 @@ spec:
     - { server: https://kubernetes.default.svc, namespace: tailscale }
     - { server: https://kubernetes.default.svc, namespace: traefik }
     # Only for the backup jobs (backups), which run next to the volumes they copy
+    - { server: https://kubernetes.default.svc, namespace: actual }
     - { server: https://kubernetes.default.svc, namespace: seafile }
     - { server: https://kubernetes.default.svc, namespace: vesta }
     - { server: https://kubernetes.default.svc, namespace: vaultwarden }
@@ -48,6 +49,7 @@ spec:
   sourceRepos:
     - https://github.com/bxker/homelab.git
   destinations:
+    - { server: https://kubernetes.default.svc, namespace: actual }
     - { server: https://kubernetes.default.svc, namespace: seafile }
     - { server: https://kubernetes.default.svc, namespace: pino }
     - { server: https://kubernetes.default.svc, namespace: vesta }

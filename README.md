@@ -90,6 +90,7 @@ homelab/
 │       │   ├── backups/       ← nightly encrypted copies to B2
 │       │   └── sso/           ← shared sign-in for admin UIs
 │       └── workloads/
+│           ├── actual/        ← Actual Budget (see its README)
 │           ├── seafile/
 │           ├── pino/          ← Vesta's old volumes, until the move is checked
 │           ├── vaultwarden/   ← Password manager (see its README)

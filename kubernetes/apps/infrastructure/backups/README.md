@@ -1,7 +1,7 @@
 # Backups outside the house
 
-Every night, Vesta (its own archives and photos), Vaultwarden (SQLite, key, attachments and Sends),
-OpenBao, and Seafile (database and files) are
+Every night, Actual Budget (its databases and budget files), Vesta (its own archives and photos),
+Vaultwarden (SQLite, key, attachments and Sends), OpenBao, and Seafile (database and files) are
 encrypted here with [restic](https://restic.net) and sent to a Backblaze B2 bucket. Kept: 7 daily,
 4 weekly and 6 monthly copies. An alert goes out when a run fails, or when none has worked for two days.
 
@@ -33,7 +33,7 @@ In ArgoCD, open the `backups` app. In the menu of a CronJob, **Create Job** runs
    (never over it) and tries it. Its log ends with `RESULT: … can be restored`.
 
 What the test can't show: OpenBao's copy opens only with its unseal keys, and Seafile's files are
-checked but not unpacked. Run all four every few months.
+checked but not unpacked. Run all five every few months.
 
 ## Restore for real
 
@@ -41,7 +41,7 @@ On any computer with restic, and the five values from the password manager:
 
 ```bash
 export AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=… RESTIC_PASSWORD=…
-export RESTIC_REPOSITORY=s3:https://<endpoint>/<bucket>/<vesta|vaultwarden|openbao|seafile>
+export RESTIC_REPOSITORY=s3:https://<endpoint>/<bucket>/<actual|vesta|vaultwarden|openbao|seafile>
 restic snapshots
 restic restore latest --target ./restored
 ```
@@ -50,6 +50,7 @@ restic restore latest --target ./restored
   `/openbao/data`. Unseal it with the keys it had when the copy was made.
 - **Vesta:** `restored/data/backups` is its whole backup volume. Set `restore` in its `values.yaml`
   (see its README).
+- **Actual Budget:** `restored/data/actual` is its whole `/data` ([steps](../../../../docs/DISASTER-RECOVERY.md#actual-budget)).
 - **Seafile:** `restored/data/files` is `/shared`; load `restored/data/database/all.sql` into MariaDB.
 
 The step-by-step guide, for a lost cluster too, is [docs/DISASTER-RECOVERY.md](../../../../docs/DISASTER-RECOVERY.md).
