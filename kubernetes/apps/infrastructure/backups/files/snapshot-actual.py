@@ -59,8 +59,9 @@ def snapshot(source, target):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--verify"]:
-        budgets = verify(Path("/restore/data/actual"))
+    if sys.argv[1:2] == ["--verify"]:
+        # The restore test's folder, or where you restored a copy by hand
+        budgets = verify(Path(sys.argv[2] if len(sys.argv) > 2 else "/restore/data/actual"))
         print(f"RESULT: actual can be restored: account database checked, budgets: {budgets}")
     else:
         snapshot(Path("/live"), Path("/snapshot"))

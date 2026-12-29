@@ -439,8 +439,11 @@ replaces what that fresh start wrote. Use the
 
 1. Pause ArgoCD for `actual` and `backups`, suspend `actual-backup` and scale the Deployment to zero:
    `kubectl -n actual scale deployment/actual --replicas=0`.
-2. Check the copy: `python3 kubernetes/apps/infrastructure/backups/files/snapshot-actual.py --verify`
-   with the restored folder at `/restore` (it ends with `budgets: <how many>`).
+2. Check the copy (it ends with `budgets: <how many>`):
+
+   ```bash
+   python3 kubernetes/apps/infrastructure/backups/files/snapshot-actual.py --verify restored/data/actual
+   ```
 3. With a temporary pod that mounts `actual-data`, empty the volume and copy in the contents of
    `restored/data/actual/` (`server-files/`, `user-files/`, `.migrate`), owned by UID and GID 1001.
    Remove the pod.
