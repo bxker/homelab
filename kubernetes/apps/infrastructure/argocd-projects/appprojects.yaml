@@ -30,6 +30,7 @@ spec:
     - { server: https://kubernetes.default.svc, namespace: tailscale }
     - { server: https://kubernetes.default.svc, namespace: traefik }
     # Only for the backup jobs (backups), which run next to the volumes they copy
+    # Kept until the actual Application is gone, so its deletion may still clean up there.
     - { server: https://kubernetes.default.svc, namespace: actual }
     - { server: https://kubernetes.default.svc, namespace: seafile }
     - { server: https://kubernetes.default.svc, namespace: sure }
@@ -50,6 +51,7 @@ spec:
   sourceRepos:
     - https://github.com/bxker/homelab.git
   destinations:
+    # Kept until the actual Application is gone, so its deletion may still clean up there.
     - { server: https://kubernetes.default.svc, namespace: actual }
     - { server: https://kubernetes.default.svc, namespace: seafile }
     - { server: https://kubernetes.default.svc, namespace: sure }
