@@ -310,7 +310,7 @@ def sure_data():
     return {"files": files}
 
 
-APPS = {"sure": (sure_data, "files: 1"),
+APPS = {"sure": (sure_data, "sure can be restored: migrations:"),
         "vaultwarden": (vaultwarden_data, "Vaultwarden database, key and attachments checked"),
         "vesta": (vesta_data, "households: 1, photos: 1"), "openbao": (openbao_data, "asks for its unseal keys"), "seafile": (seafile_data, "users: 1, libraries: 2")}
 
