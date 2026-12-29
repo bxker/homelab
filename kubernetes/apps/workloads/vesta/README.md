@@ -2,7 +2,7 @@
 
 Shared household organizer. The code, tests, settings and image are in
 [bxker/vesta](https://github.com/bxker/vesta); this folder only deploys it. It was
-called Pino before 2.0; its data moved here, and the old `pino` app is gone.
+called Pino before 2.0; its data moved here.
 
 - **Address:** `https://vesta.<domain>`, through Traefik (`infrastructure/home-domain`). Phones tie
   the Home Screen app, its login and its notifications to the address, so changing it means setting

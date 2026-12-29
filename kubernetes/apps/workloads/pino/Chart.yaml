@@ -1,0 +1,4 @@
+apiVersion: v2
+name: pino
+version: 1.0.0
+description: The volumes Vesta had as Pino, kept until the move to ../vesta is checked
