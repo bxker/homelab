@@ -1,4 +1,4 @@
-# Step 1 of removing Actual Budget, replaced by Sure (../sure). Only its empty volume is left, and its
+# Step 1 of removing Actual Budget, replaced by Sure (../sure). Only its volume is left, and its
 # sync-options no longer say Prune=false,Delete=false: once this has synced, the next step (deleting
 # this app) makes Argo CD delete it, and Longhorn (reclaim Delete) erases it.
 apiVersion: v1

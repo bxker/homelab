@@ -28,9 +28,13 @@ addresses only, for SimpleFIN and Sure's other providers; nothing on the LAN.
 3. Wait for the `sure` and `backups` Applications to sync. The first start sets up the database,
    which takes a minute or two.
 4. Open `https://finance.<home domain>` with Tailscale on, sign in through the shared sign-in, and
-   create your Sure account (Sign up). Others join by invitation from Settings, and need to be on
-   the `admins` list to get past the shared sign-in.
-5. In ArgoCD run `sure-backup`, then `sure-restore-test`: its log ends with
+   create your Sure account (Sign up).
+5. Close sign-up right away: in Sure's Settings, under Self-Hosting, set **Onboarding** to
+   **Invite-only**. Until then anyone on the `admins` list who opens the page can make an account.
+   Sure's `ONBOARDING_STATE` setting would do the same from the start, but it would also make the
+   first account need an invite code, so the switch in Settings is the clean way. Others then join
+   with an invite code from there, and also need to be on the `admins` list.
+6. In ArgoCD run `sure-backup`, then `sure-restore-test`: its log ends with
    `RESULT: sure can be restored: …`.
 
 ## Connect SimpleFIN

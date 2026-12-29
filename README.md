@@ -90,7 +90,7 @@ homelab/
 │       │   ├── backups/       ← nightly encrypted copies to B2
 │       │   └── sso/           ← shared sign-in for admin UIs
 │       └── workloads/
-│           ├── actual/        ← Actual Budget's empty volume, until it is deleted
+│           ├── actual/        ← Actual Budget's volume, until it is deleted
 │           ├── seafile/
 │           ├── sure/          ← Personal finance, SimpleFIN sync (see its README)
 │           ├── vaultwarden/   ← Password manager (see its README)

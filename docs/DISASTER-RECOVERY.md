@@ -444,9 +444,7 @@ what Sure keeps of SimpleFIN, so a different one leaves the restored connections
 2. Load the dump over the empty database (it replaces every table):
 
    ```bash
-   kubectl -n sure cp restored/data/database/sure.dump deploy/sure-postgres:/tmp/sure.dump
-   kubectl -n sure exec deploy/sure-postgres -- pg_restore -U sure -d sure_production --clean --if-exists --no-owner /tmp/sure.dump
-   kubectl -n sure exec deploy/sure-postgres -- rm /tmp/sure.dump
+   kubectl -n sure exec -i deploy/sure-postgres -- pg_restore -U sure -d sure_production --clean --if-exists --no-owner < restored/data/database/sure.dump
    ```
 
 3. With a temporary pod that mounts `sure-storage`, copy in the contents of `restored/data/files/`,
