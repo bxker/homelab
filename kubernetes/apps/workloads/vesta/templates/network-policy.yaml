@@ -1,6 +1,5 @@
 # In: only Traefik.
-# Out: only DNS, https to the internet for web push, Traefik for signing in through Dex, and the
-# copy from the old namespace.
+# Out: only DNS, https to the internet for web push, and Traefik for signing in through Dex.
 # kube-router (k3s's NetworkPolicy controller) still lets the pod's own node through
 # (kubelet probes), and kubectl exec/port-forward are not filtered.
 apiVersion: networking.k8s.io/v1
@@ -83,14 +82,3 @@ spec:
       ports:
         - protocol: TCP
           port: 8443
-    # The first start copies the data from the old namespace (files/fetch.py).
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: pino
-          podSelector:
-            matchLabels:
-              app: pino
-      ports:
-        - protocol: TCP
-          port: 8081

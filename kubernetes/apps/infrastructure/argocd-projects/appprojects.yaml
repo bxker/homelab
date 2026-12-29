@@ -51,6 +51,7 @@ spec:
   destinations:
     - { server: https://kubernetes.default.svc, namespace: actual }
     - { server: https://kubernetes.default.svc, namespace: seafile }
+    # Kept until the pino Application is gone, so its deletion may still clean up there.
     - { server: https://kubernetes.default.svc, namespace: pino }
     - { server: https://kubernetes.default.svc, namespace: vesta }
     - { server: https://kubernetes.default.svc, namespace: vaultwarden }

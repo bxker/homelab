@@ -91,8 +91,8 @@ homelab/
 │       │   └── sso/           ← shared sign-in for admin UIs
 │       └── workloads/
 │           ├── actual/        ← Actual Budget (see its README)
+│           ├── pino/          ← Vesta's old volumes, until they are deleted
 │           ├── seafile/
-│           ├── pino/          ← Vesta's old volumes, until the move is checked
 │           ├── vaultwarden/   ← Password manager (see its README)
 │           └── vesta/         ← Vesta (github.com/bxker/vesta)
 │

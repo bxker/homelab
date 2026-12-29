@@ -64,36 +64,6 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
-      # Until the move from "pino" is done: copies the old volumes when these are empty, and
-      # keeps Vesta from starting without its data. See files/fetch.py.
-      initContainers:
-        - name: fetch-old-data
-          image: python:3.14.8-slim-trixie
-          command: ["python3", "-I", "/fetch/fetch.py"]
-          env:
-            - name: SOURCE
-              value: http://copy-source.pino.svc.cluster.local:8081/copy
-            - name: PYTHONDONTWRITEBYTECODE
-              value: "1"
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: ["ALL"]
-          volumeMounts:
-            - name: data
-              mountPath: /data
-            - name: backups
-              mountPath: /backups
-            - name: fetch
-              mountPath: /fetch
-              readOnly: true
-          resources:
-            requests:
-              cpu: 20m
-              memory: 64Mi
-            limits:
-              memory: 256Mi
       containers:
         - name: vesta
           # Renovate proposes new versions; each push to bxker/vesta's main makes one.
@@ -153,9 +123,6 @@ spec:
         - name: backups
           persistentVolumeClaim:
             claimName: vesta-backups
-        - name: fetch
-          configMap:
-            name: fetch-old-data
 ---
 apiVersion: v1
 kind: Service
@@ -171,12 +138,3 @@ spec:
     - name: http
       port: 80
       targetPort: http
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: fetch-old-data
-  namespace: {{ .Release.Namespace }}
-data:
-  fetch.py: |
-    {{- .Files.Get "files/fetch.py" | nindent 4 }}
