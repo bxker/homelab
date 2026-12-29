@@ -274,8 +274,9 @@ Order: OpenBao first (the other apps need its secrets), then Seafile, Vesta, Vau
 3. [Restore OpenBao](#openbao).
 4. Once you resume ArgoCD, External Secrets (wave 5) syncs by itself and the later waves follow.
    `kubectl get externalsecret -A` shows every one `SecretSynced`.
-5. Apply the `backups` app yourself, so Vesta's restore can reach B2 through its `backup-egress`
-   NetworkPolicy. app-of-apps may hold it (wave 11) behind Vesta (wave 10), which stays paused for its restore:
+5. Vesta (wave 10) starts empty, so app-of-apps reaches the `backups` app (wave 11) by itself. Its
+   `backup-egress` NetworkPolicy is what lets Vesta's restore reach B2. Applying it yourself is
+   optional, to have it sooner:
 
    ```bash
    kubectl apply -f kubernetes/apps/infrastructure/backups/application.yaml
@@ -455,6 +456,10 @@ replaces what that fresh start wrote. Use the
 
 The copy holds the `vesta-backups` volume: Vesta's nightly archives and every photo. Vesta then puts
 one archive back itself, as its README describes.
+
+Until the restore, Vesta runs empty: its log shows a setup code for a first account. Don't make one.
+Restore it the same day: from 3:30 the nightly B2 job copies the empty Vesta, and after a week
+`--keep-daily 7` rotates the older daily copies out.
 
 1. Pause ArgoCD for `vesta` and give the restore the bucket (`app=vesta`), as above.
 2. Stop Vesta: `kubectl -n vesta scale deployment vesta --replicas=0`, then
