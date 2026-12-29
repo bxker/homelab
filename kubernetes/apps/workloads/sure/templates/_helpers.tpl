@@ -5,8 +5,6 @@
 - { name: RAILS_FORCE_SSL, value: "false" }
 - { name: RAILS_ASSUME_SSL, value: "true" }
 - { name: APP_DOMAIN, value: {{ printf "%s.%s" .Values.host .Values.domain | quote }} }
-# Requests for any other name are refused (its /up health check is exempt)
-- { name: ALLOWED_HOSTS, value: {{ printf "%s.%s" .Values.host .Values.domain | quote }} }
 - { name: DB_HOST, value: sure-postgres }
 - { name: DB_PORT, value: "5432" }
 - { name: POSTGRES_USER, value: sure }

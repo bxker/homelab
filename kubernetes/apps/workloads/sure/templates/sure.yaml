@@ -29,6 +29,15 @@ spec:
       labels: { app: sure, component: web }
     spec:
       {{- include "sure.pod" . | nindent 6 }}
+      # Next to the worker when it already runs, so the shared volume can attach for both
+      affinity:
+        podAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels: { app: sure, component: worker }
       containers:
         - name: web
           {{- include "sure.container" . | nindent 10 }}
