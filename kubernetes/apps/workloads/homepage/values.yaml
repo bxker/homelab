@@ -1,0 +1,42 @@
+# No upstream chart: plain manifests in templates/.
+# Homepage opens at https://<domain> itself, or at https://<host>.<domain> if `host` is set.
+# The bare domain needs its own DNS record (README). Keep `domain` equal to home-domain/values.yaml.
+host: ""
+domain: home.jacob.digital
+
+# The tiles, in groups. `host` is the name under the domain the tile opens; `href` is for one
+# that isn't on it. `namespace` adds live status from Prometheus: pods ready, restarts in 24 hours.
+# CI (.github/scripts/check-hosts.py) fails when an address on the domain has no tile, or a tile
+# points to an address nothing serves, so a new app gets its tile in the same PR.
+# Icons: names from github.com/homarr-labs/dashboard-icons, or mdi-<name> (Material Design Icons).
+groups:
+  - name: Apps
+    tiles:
+      - { name: Vaultwarden, description: Passwords, host: passwords, icon: vaultwarden.png, namespace: vaultwarden }
+      - { name: Sure, description: Finance, host: finance, icon: sure.png, namespace: sure }
+      - { name: Seafile, description: Files, host: files, icon: seafile.png, namespace: seafile }
+      - { name: Vesta, description: Household, host: vesta, icon: mdi-home-heart, namespace: vesta }
+  - name: Monitoring
+    tiles:
+      - { name: Grafana, description: Dashboards and alerts, host: grafana, icon: grafana.png, namespace: monitoring }
+  - name: Cluster
+    tiles:
+      - { name: Argo CD, description: Deploys from this repo, host: argocd, icon: argo-cd.png, namespace: argocd }
+      - { name: Longhorn, description: Volumes, host: longhorn, icon: longhorn.png, namespace: longhorn-system }
+      - { name: OpenBao, description: Secrets, host: vault, icon: openbao.png, namespace: openbao }
+      - { name: Traefik, description: Routes, host: traefik, icon: traefik.png, namespace: traefik }
+      - { name: AdGuard Home, description: DNS, host: adguard, icon: adguard-home.png, namespace: adguard }
+  - name: Hardware
+    tiles:
+      # On the LAN only (ansible/inventory.yml), with Proxmox's own certificate.
+      - { name: Proxmox, description: The host the VMs run on, href: "https://192.168.1.155:8006", icon: proxmox.png }
+
+# Where the status comes from (prometheus-stack). Read-only, no login.
+prometheus: http://prometheus-stack-kube-prom-prometheus.monitoring.svc:9090
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 128Mi
+  limits:
+    memory: 384Mi

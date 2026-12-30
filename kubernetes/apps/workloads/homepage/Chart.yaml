@@ -1,0 +1,4 @@
+apiVersion: v2
+name: homepage
+version: 0.1.0
+description: Homepage, a start page with a tile for every app, at the home domain itself behind the shared sign-in

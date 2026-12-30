@@ -117,14 +117,16 @@ def fetch(where, url, jar=None, forwarded=None):
     return r.status, urllib.parse.urljoin(url, r.headers.get("Location") or ""), page
 
 
-def sign_in(where):
-    """What a browser does after opening Grafana. Returns the last status and address, and the cookies."""
-    page, jar = f"https://grafana.{domain}/dashboards?a=1", {}
+def sign_in(where, page=None):
+    """What a browser does after opening a page behind the sign-in (Grafana's, unless told another).
+    Returns the last status and address, and the cookies."""
+    page, jar = page or f"https://grafana.{domain}/dashboards?a=1", {}
+    origin = urllib.parse.urljoin(page, "/")
     status, at = get(where, page, jar, forwarded=page)
     check("without a login: off to sign in", status == 302 and at.startswith(f"https://auth.{domain}/auth?"), (status, at))
     for _ in range(10):
         status, to = get(where, at, jar)
-        if status not in (302, 303) or to.startswith(f"https://grafana.{domain}/"):
+        if status not in (302, 303) or to.startswith(origin):
             return status, to, jar
         at = to
     return status, at, jar
@@ -239,6 +241,12 @@ page = f"https://grafana.{domain}/dashboards?a=1"
 check("on the list: back to the page asked for", status == 302 and at == page, (status, at))
 check("on the list: let through", get(where, page, jar, forwarded=page)[0] == 202)
 check("a changed cookie isn't", get(where, page, {k: v[:-6] + "AAAAAA" for k, v in jar.items()}, forwarded=page)[0] != 202)
+# The start page is at the domain itself, not a name under it (workloads/homepage).
+start_page = f"https://{domain}/"
+status, at, start_jar = sign_in(where, start_page)
+check("on the list: back to the start page at the bare domain", status == 302 and at == start_page, (status, at))
+check("on the list: let through to the start page", get(where, start_page, start_jar, forwarded=start_page)[0] == 202)
+check("the start page's login cookie also opens the apps", get(where, page, start_jar, forwarded=page)[0] == 202)
 
 status, at, sub = argocd_sign_in(where)
 check("ArgoCD: signs in with its own settings", status == 200, (status, at))

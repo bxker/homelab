@@ -1,0 +1,63 @@
+# Homepage's config folder. Homepage exits if a file it looks for is missing and it can't copy
+# its sample there (the folder is read-only), so every file is here, even the empty ones.
+# A change here restarts the pod (checksum/config in homepage.yaml).
+{{- $prometheus := .Values.prometheus }}
+{{- $groups := list }}
+{{- /* First an overview of the whole cluster, from Prometheus (kube-state-metrics, alert rules). */}}
+{{- $overview := dict "Nodes ready" `sum(kube_node_status_condition{condition="Ready",status="true"}) or vector(0)`
+      "Pods not ready" `count((kube_pod_status_ready{condition="false"} == 1) and on(namespace, pod) (kube_pod_status_phase{phase="Running"} == 1)) or vector(0)`
+      "Alerts firing" `count(ALERTS{alertstate="firing", alertname!~"Watchdog|InfoInhibitor"}) or vector(0)`
+      "Targets down" `count(up == 0) or vector(0)` }}
+{{- $cluster := dict "href" (printf "https://grafana.%s" .Values.domain) "description" "Whole cluster, from Prometheus" "icon" "kubernetes.png"
+      "widget" (include "homepage.metrics" (dict "url" $prometheus "metrics" $overview) | fromYaml) }}
+{{- $groups = append $groups (dict "Overview" (list (dict "Cluster" $cluster))) }}
+{{- range .Values.groups }}
+{{- $tiles := list }}
+{{- range .tiles }}
+{{- $href := .href }}
+{{- if not $href }}{{ $href = printf "https://%s.%s" (required (printf "tile %s: give it host or href" .name) .host) $.Values.domain }}{{ end }}
+{{- $tile := dict "description" .description "icon" .icon "href" $href }}
+{{- with .namespace }}
+{{- $status := dict "Pods ready" (printf `sum(kube_pod_status_ready{namespace=%q, condition="true"}) or vector(0)` .)
+      "Restarts, 24 h" (printf `round(sum(increase(kube_pod_container_status_restarts_total{namespace=%q}[1d]))) or vector(0)` .) }}
+{{- $_ := set $tile "widget" (include "homepage.metrics" (dict "url" $prometheus "metrics" $status) | fromYaml) }}
+{{- end }}
+{{- $tiles = append $tiles (dict .name $tile) }}
+{{- end }}
+{{- $groups = append $groups (dict .name $tiles) }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: homepage
+  namespace: {{ .Release.Namespace }}
+data:
+  services.yaml: |
+    {{- toYaml $groups | nindent 4 }}
+  settings.yaml: |
+    title: Home
+    theme: dark
+    color: slate
+    headerStyle: clean
+    # Renovate proposes new versions; this check would also need egress to GitHub.
+    disableUpdateCheck: true
+    layout:
+      Overview: { style: row, columns: 1 }
+      {{- range .Values.groups }}
+      {{ .name }}: { style: row, columns: 4 }
+      {{- end }}
+  widgets.yaml: |
+    - datetime:
+        text_size: xl
+        format: { dateStyle: long, timeStyle: short }
+  bookmarks.yaml: |
+    # none
+  # No discovery: tiles are listed in values.yaml, so Homepage needs no access to the cluster's API.
+  kubernetes.yaml: |
+    mode: disabled
+  docker.yaml: |
+    # none
+  proxmox.yaml: |
+    # none
+  custom.css: ""
+  custom.js: ""
