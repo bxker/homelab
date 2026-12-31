@@ -31,7 +31,9 @@ need. Proxmox is a plain link to its LAN address; it has no status.
 
 ## How it runs
 
-- Image: `ghcr.io/gethomepage/homepage`, pinned by digest; Renovate proposes new versions.
+- Image: `ghcr.io/gethomepage/homepage`, pinned by digest; Renovate proposes new versions. CI
+  (`.github/scripts/check-homepage.py`) starts it with the rendered config, read-only as here, and
+  checks that the probe, the page and every tile answer.
 - Root filesystem read-only. The config folder is the `homepage` ConfigMap (`templates/config.yaml`).
   Homepage exits if a file it looks for is missing and it can't write its sample there, so every
   file is in it, even the empty ones. A change rolls the pod. Next.js's cache and `/tmp` are
