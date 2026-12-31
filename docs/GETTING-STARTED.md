@@ -230,9 +230,12 @@ Cloudflare (`kubernetes/apps/infrastructure/home-domain`). Nothing is opened to 
 2. In Tailscale's admin console, copy the address of the device `homelab-traefik` (100.x.y.z).
    In Cloudflare, add an **A** record named `*.home` with that address, set to **DNS only**. Anyone
    can look the address up, but only your tailnet can reach it: Tailscale has to be on at home too.
+   Add a second **A** record named `home` with the same address, also **DNS only**: `*.home` doesn't
+   cover the bare domain, where the start page is (`workloads/homepage`).
 3. Set `domain` in `home-domain/values.yaml` and commit.
-4. Check: `kubectl -n traefik get certificate wildcard-home` turns Ready within a few minutes. If it
-   doesn't, `kubectl -n traefik describe certificaterequest,order,challenge` says why.
+4. Check: `kubectl -n traefik get certificate wildcard-home` turns Ready within a few minutes. It
+   covers `*.<domain>` and `<domain>` itself. If it doesn't,
+   `kubectl -n traefik describe certificaterequest,order,challenge` says why.
 
 Some routers drop DNS answers that point to private addresses. 100.x addresses usually pass; if a
 name doesn't resolve at home, allow the domain in the router's rebind protection.
@@ -261,14 +264,14 @@ domain first. Dex says who signed in, and oauth2-proxy lets in only the emails o
    on, also where it was already signed in. The client secrets need a restart:
    `kubectl -n sso rollout restart deploy`.
 4. Set `domain` in the `values.yaml` of `sso`, `prometheus-stack` (also in its `grafana.ini`), `longhorn`,
-   `adguard-home`, `traefik`, `openbao`, `vaultwarden`, `sure` and `vesta`, Seafile's `SEAFILE_SERVER_HOSTNAME`, and in `argocd/`,
+   `adguard-home`, `traefik`, `openbao`, `vaultwarden`, `sure`, `homepage` and `vesta`, Seafile's `SEAFILE_SERVER_HOSTNAME`, and in `argocd/`,
    and commit.
 5. Check: `https://longhorn.<domain>` asks you to sign in, and refuses an account that isn't on the
    list. Turn on two-step sign-in for every account on it.
 
 | Address under `<domain>` | Who gets in |
 |---|---|
-| `longhorn`, `adguard`, `traefik` | The emails in `admins` |
+| `longhorn`, `adguard`, `traefik`, and the bare domain (the start page) | The emails in `admins` |
 | `finance` | The emails in `admins`, then [Sure's own accounts](../kubernetes/apps/workloads/sure/README.md) |
 | `grafana` | The owner, by GitHub account number (`prometheus-stack/values.yaml`), or its admin login |
 | `vesta` | Whoever linked their Vesta account in the app, or its password |

@@ -90,6 +90,7 @@ homelab/
 │       │   ├── backups/       ← nightly encrypted copies to B2
 │       │   └── sso/           ← shared sign-in for admin UIs
 │       └── workloads/
+│           ├── homepage/      ← Start page at the home domain, a tile per app
 │           ├── seafile/
 │           ├── sure/          ← Personal finance, SimpleFIN sync (see its README)
 │           ├── vaultwarden/   ← Password manager (see its README)

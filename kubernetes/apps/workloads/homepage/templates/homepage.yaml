@@ -1,0 +1,80 @@
+# Homepage (gethomepage.dev): reads its config folder, asks Prometheus for the tiles' status, keeps
+# nothing. Its own sign-in (HOMEPAGE_AUTH_ENABLED) stays off: the shared sign-in comes first.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: homepage
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: homepage }
+  template:
+    metadata:
+      labels: { app: homepage }
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000    # owns the image's files
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: homepage
+          # Renovate proposes new versions.
+          image: ghcr.io/gethomepage/homepage:v2.11.0@sha256:4a82cc6e2cd63d709039a9ea8827274751a1bb04575ef354b8f7295c1d5403b3
+          env:
+            - name: MY_POD_IP
+              valueFrom:
+                fieldRef: { fieldPath: status.podIP }
+            # The names Homepage answers to: its own, and the pod's address for the probes.
+            - name: HOMEPAGE_ALLOWED_HOSTS
+              value: "{{ include "homepage.fqdn" . }},$(MY_POD_IP):3000"
+            # Kubernetes sets HOSTNAME to the pod's name, which Next.js would listen on.
+            - name: HOSTNAME
+              value: 0.0.0.0
+            - name: PORT
+              value: "3000"
+            # Logs go to the pod log only; the config folder is read-only.
+            - name: LOG_TARGETS
+              value: stdout
+          ports:
+            - { name: http, containerPort: 3000 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          readinessProbe:
+            httpGet: { path: /api/healthcheck, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /api/healthcheck, port: http }
+            periodSeconds: 30
+            failureThreshold: 4
+          volumeMounts:
+            - { name: config, mountPath: /app/config, readOnly: true }
+            # Where Next.js may write: its cache, and temporary files
+            - { name: next-cache, mountPath: /app/.next/cache }
+            - { name: tmp, mountPath: /tmp }
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap: { name: homepage }
+        - name: next-cache
+          emptyDir: { sizeLimit: 128Mi }
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: homepage
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector: { app: homepage }
+  ports:
+    - { name: http, port: 80, targetPort: http }

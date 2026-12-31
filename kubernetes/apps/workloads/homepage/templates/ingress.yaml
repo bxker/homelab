@@ -1,0 +1,23 @@
+# https://<domain>: names on the home domain point to Traefik's Tailscale address, so this opens
+# only on the LAN and the tailnet. The shared sign-in (oauth2-proxy, the emails in `admins`) comes
+# first: the page lists every admin address and can query Prometheus.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: homepage-door
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: sso-admins@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: {{ include "homepage.fqdn" . }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: homepage
+                port:
+                  name: http

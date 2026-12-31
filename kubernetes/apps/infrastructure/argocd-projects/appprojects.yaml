@@ -53,6 +53,7 @@ spec:
   destinations:
     # Kept until the actual Application is gone, so its deletion may still clean up there.
     - { server: https://kubernetes.default.svc, namespace: actual }
+    - { server: https://kubernetes.default.svc, namespace: homepage }
     - { server: https://kubernetes.default.svc, namespace: seafile }
     - { server: https://kubernetes.default.svc, namespace: sure }
     # Kept until the pino Application is gone, so its deletion may still clean up there.

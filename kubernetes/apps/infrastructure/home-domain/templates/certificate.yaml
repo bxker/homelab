@@ -35,7 +35,8 @@ spec:
               name: cloudflare-api-token
               key: api-token
 ---
-# A wildcard, so app names don't end up in the public certificate logs.
+# A wildcard, so app names don't end up in the public certificate logs. The domain itself too, for
+# the start page (workloads/homepage): a wildcard doesn't cover it, and its name is public anyway.
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
@@ -45,6 +46,7 @@ spec:
   secretName: wildcard-home-tls
   dnsNames:
     - {{ printf "*.%s" .Values.domain | quote }}
+    - {{ .Values.domain | quote }}
   issuerRef:
     name: letsencrypt
     kind: ClusterIssuer
